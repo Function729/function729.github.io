@@ -739,8 +739,8 @@
         `范围内可导出图片：${exportableCount} 张`
       ];
 
-      if (!data.drawingPath) {
-        logs.push("未找到 drawing 关系，当前工作表可能没有插入图片。");
+      if (data.anchors.length === 0) {
+        logs.push("未找到可导出的图片。当前工作表可能没有传统插入图片，也没有单元格内图片。");
       }
 
       return { rows, exportableCount, logs };
@@ -756,8 +756,8 @@
       ];
       const outputZip = new JSZip();
 
-      if (!data.drawingPath) {
-        logs.push("未找到 drawing 关系，当前工作表可能没有插入图片。");
+      if (data.anchors.length === 0) {
+        logs.push("未找到可导出的图片。当前工作表可能没有传统插入图片，也没有单元格内图片。");
         return { outputZip, count: 0, logs };
       }
 
@@ -801,19 +801,23 @@
       const worksheetDoc = parseXml(parser, await readText(zip, sheet.path), sheet.path);
       const rowNames = readColumnValues(worksheetDoc, workbook.sharedStrings, titleColumn);
       const drawingPath = await findDrawingPath(zip, parser, sheet.path, worksheetDoc);
+      const anchors = [];
 
-      if (!drawingPath) {
-        return { rowNames, drawingPath: "", anchors: [] };
+      if (drawingPath) {
+        const drawingDoc = parseXml(parser, await readText(zip, drawingPath), drawingPath);
+        const drawingRelsPath = relsPathFor(drawingPath);
+        const drawingRelsDoc = parseXml(parser, await readText(zip, drawingRelsPath), drawingRelsPath);
+        const drawingRels = readRelationships(drawingRelsDoc);
+        anchors.push(...readImageAnchors(drawingDoc, drawingRels, drawingPath));
       }
 
-      const drawingDoc = parseXml(parser, await readText(zip, drawingPath), drawingPath);
-      const drawingRelsPath = relsPathFor(drawingPath);
-      const drawingRelsDoc = parseXml(parser, await readText(zip, drawingRelsPath), drawingRelsPath);
-      const drawingRels = readRelationships(drawingRelsDoc);
-      const anchors = readImageAnchors(drawingDoc, drawingRels, drawingPath)
-        .filter(anchor => !imageColumn || anchor.col + 1 === imageColumn);
+      anchors.push(...await readRichDataImageAnchors(zip, parser, worksheetDoc));
 
-      return { rowNames, drawingPath, anchors };
+      return {
+        rowNames,
+        drawingPath,
+        anchors: anchors.filter(anchor => !imageColumn || anchor.col + 1 === imageColumn)
+      };
     }
 
     function readColumnValues(worksheetDoc, sharedStrings, nameColumn) {
@@ -891,6 +895,87 @@
           mediaPath: resolveTarget(drawingPath, rel.target)
         };
       }).filter(Boolean);
+    }
+
+    async function readRichDataImageAnchors(zip, parser, worksheetDoc) {
+      const required = [
+        "xl/metadata.xml",
+        "xl/richData/rdrichvalue.xml",
+        "xl/richData/richValueRel.xml",
+        "xl/richData/_rels/richValueRel.xml.rels"
+      ];
+
+      if (required.some(path => !zip.file(path))) {
+        return [];
+      }
+
+      const metadataDoc = parseXml(parser, await readText(zip, "xl/metadata.xml"), "xl/metadata.xml");
+      const richValueDoc = parseXml(parser, await readText(zip, "xl/richData/rdrichvalue.xml"), "xl/richData/rdrichvalue.xml");
+      const richRelDoc = parseXml(parser, await readText(zip, "xl/richData/richValueRel.xml"), "xl/richData/richValueRel.xml");
+      const richRelsDoc = parseXml(parser, await readText(zip, "xl/richData/_rels/richValueRel.xml.rels"), "xl/richData/_rels/richValueRel.xml.rels");
+      const richRels = readRelationships(richRelsDoc);
+      const metadataToRichValue = readMetadataToRichValueIndex(metadataDoc);
+      const richValueToRelIndex = readRichValueToRelIndex(richValueDoc);
+      const relIds = Array.from(richRelDoc.getElementsByTagNameNS("*", "rel")).map(rel =>
+        rel.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id")
+        || rel.getAttribute("r:id")
+      );
+      const anchors = [];
+
+      for (const cell of Array.from(worksheetDoc.getElementsByTagNameNS("*", "c"))) {
+        const vm = cell.getAttribute("vm");
+        const ref = cell.getAttribute("r");
+        if (!vm || !ref) continue;
+
+        const position = parseCellRef(ref);
+        if (!position) continue;
+
+        const metadataIndex = Number(vm) - 1;
+        const richValueIndex = metadataToRichValue.get(metadataIndex);
+        if (richValueIndex === undefined) continue;
+
+        const relIndex = richValueToRelIndex.get(richValueIndex);
+        if (relIndex === undefined) continue;
+
+        const relId = relIds[relIndex];
+        const rel = relId && richRels.get(relId);
+        if (!rel) continue;
+
+        anchors.push({
+          row: position.row - 1,
+          col: position.col - 1,
+          mediaPath: resolveTarget("xl/richData/richValueRel.xml", rel.target),
+          source: "richData"
+        });
+      }
+
+      return anchors;
+    }
+
+    function readMetadataToRichValueIndex(metadataDoc) {
+      const map = new Map();
+      const valueMetadata = metadataDoc.getElementsByTagNameNS("*", "valueMetadata")[0];
+      if (!valueMetadata) return map;
+
+      Array.from(valueMetadata.children).forEach((bk, index) => {
+        const rc = bk.getElementsByTagNameNS("*", "rc")[0];
+        if (!rc) return;
+        const richValueIndex = Number(rc.getAttribute("v"));
+        if (Number.isFinite(richValueIndex)) map.set(index, richValueIndex);
+      });
+
+      return map;
+    }
+
+    function readRichValueToRelIndex(richValueDoc) {
+      const map = new Map();
+      Array.from(richValueDoc.getElementsByTagNameNS("*", "rv")).forEach((rv, index) => {
+        const firstValue = rv.getElementsByTagNameNS("*", "v")[0];
+        if (!firstValue) return;
+        const relIndex = Number(firstValue.textContent || "");
+        if (Number.isFinite(relIndex)) map.set(index, relIndex);
+      });
+      return map;
     }
 
     function readRelationships(doc) {
