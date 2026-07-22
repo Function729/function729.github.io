@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>天马点击率汇总工具</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>
+    window.addEventListener("DOMContentLoaded", () => {
+      document.title = "天马结算比对工具";
+      const title = document.querySelector("h1");
+      if (title) title.textContent = "天马结算比对工具";
+      const header = document.querySelector("header");
+      if (header && !header.querySelector(".version")) {
+        const version = document.createElement("p");
+        version.className = "version";
+        version.textContent = "版本：20260722-r1";
+        header.appendChild(version);
+      }
+    });
+  </script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #18202a;
+      --muted: #657282;
+      --line: #d8dde5;
+      --accent: #1463ff;
+      --accent-soft: #e8f0ff;
+      --danger: #b42318;
+      --warn: #a15c00;
+      --ok: #147a3d;
+      --shadow: 0 12px 30px rgba(24, 32, 42, .08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: #101820;
+      color: #fff;
+      padding: 22px 28px;
+      border-bottom: 4px solid #2fbf71;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    header p {
+      margin: 6px 0 0;
+      color: #cfd7e2;
+      font-size: 14px;
+    }
+
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 17px;
+      letter-spacing: 0;
+    }
+
+    label {
+      display: block;
+      color: var(--muted);
+      font-size: 13px;
+      margin: 12px 0 6px;
+    }
+
+    input[type="file"],
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      padding: 9px 10px;
+      font-size: 14px;
+    }
+
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      vertical-align: middle;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    button.primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.danger {
+      border-color: #f2c5c0;
+      color: var(--danger);
+      background: #fff8f7;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 14px;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 8px 0 0;
+    }
+
+    .status {
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-top: 12px;
+      background: var(--accent-soft);
+      color: #173b75;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+
+    .status.error {
+      background: #fff0ee;
+      color: var(--danger);
+    }
+
+    .sheet-list {
+      max-height: 260px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+      background: #fbfcfd;
+    }
+
+    .sheet-row {
+      display: grid;
+      grid-template-columns: 24px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 4px;
+      border-bottom: 1px solid #edf0f4;
+      font-size: 14px;
+    }
+
+    .sheet-row:last-child { border-bottom: 0; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eef2f6;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      border: 1px solid var(--line);
+      padding: 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f0f3f7;
+      color: #303946;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    .table-wrap {
+      max-height: 360px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+
+    .bucket-row {
+      display: grid;
+      grid-template-columns: 1.4fr .8fr .8fr 80px 72px;
+      gap: 8px;
+      align-items: end;
+      margin-bottom: 8px;
+    }
+
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(120px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      background: #fbfcfd;
+    }
+
+    .metric strong {
+      display: block;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .warn { color: var(--warn); }
+    .ok { color: var(--ok); }
+
+    @media (max-width: 880px) {
+      main { padding: 16px; }
+      .grid { grid-template-columns: 1fr; }
+      .bucket-row { grid-template-columns: 1fr 1fr; }
+      .summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>天马点击率汇总工具</h1>
+    <p>上传 A 表和 B 表，按制作人统计点击率区间，并输出交叉校验结果。</p>
+  </header>
+
+  <main>
+    <section class="grid">
+      <div class="panel">
+        <h2>1. 上传 A 表</h2>
+        <input id="fileA" type="file" accept=".xlsx,.xls,.csv">
+        <p class="hint">A 表会扫描所有 sheet，自动查找“物料ID”和“制作人”列。</p>
+        <div id="sheetsA" class="sheet-list" style="display:none"></div>
+      </div>
+
+      <div class="panel">
+        <h2>2. 上传 B 表</h2>
+        <input id="fileB" type="file" accept=".xlsx,.xls,.csv">
+        <label for="sheetB">B 表 sheet</label>
+        <select id="sheetB" disabled></select>
+        <p class="hint">B 表需要“物料ID”和“点击率”列；非数字 ID 会忽略，科学计数法会转成数字 ID，重复 ID 取第一条并输出警告。</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>3. 点击率区间</h2>
+      <div id="bucketList"></div>
+      <div class="actions">
+        <button id="addBucket" type="button">新增区间</button>
+        <button id="resetBucket" type="button">恢复默认区间</button>
+      </div>
+      <p class="hint">最小值含边界，最大值不含边界；最大值留空表示无上限。A 表物料ID支持 123/456 组合，会取可匹配 ID 中点击率最高的一个。</p>
+    </section>
+
+    <section class="panel">
+      <h2>4. 生成结果</h2>
+      <div class="actions">
+        <button id="run" class="primary" type="button">生成统计</button>
+        <button id="download" type="button" disabled>下载 Excel</button>
+      </div>
+      <div id="status" class="status">等待上传文件。</div>
+    </section>
+
+    <section id="resultPanel" class="panel" style="display:none">
+      <h2>结果预览</h2>
+      <div id="metrics" class="summary-cards"></div>
+      <div class="table-wrap">
+        <table id="preview"></table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const DEFAULT_BUCKETS = [
+      { name: "ctr5%以下", min: 0, max: 5 },
+      { name: "ctr5%(含)-7%(不含)", min: 5, max: 7 },
+      { name: "ctr7%(含)-10%(不含)", min: 7, max: 10 },
+      { name: "ctr10%以上", min: 10, max: "" }
+    ];
+
+    const state = {
+      workbookA: null,
+      workbookB: null,
+      fileAName: "",
+      fileBName: "",
+      buckets: structuredClone(DEFAULT_BUCKETS),
+      outputWorkbook: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function setStatus(message, isError = false) {
+      $("status").textContent = message;
+      $("status").className = isError ? "status error" : "status";
+    }
+
+    function normalizeHeader(value) {
+      return String(value ?? "")
+        .replace(/\s+/g, "")
+        .replace(/[：:]/g, "")
+        .toLowerCase();
+    }
+
+    function decimalToIntegerString(text) {
+      const raw = String(text).trim().replace(/,/g, "");
+      if (!raw) return "";
+      if (/^\d+(\.0+)?$/.test(raw)) return raw.replace(/\.0+$/, "");
+      const match = raw.match(/^(\d+)(?:\.(\d+))?[eE]\+?(\d+)$/);
+      if (!match) return "";
+
+      const intPart = match[1];
+      const decimalPart = match[2] || "";
+      const exponent = Number(match[3]);
+      if (!Number.isFinite(exponent)) return "";
+
+      if (exponent >= decimalPart.length) {
+        return intPart + decimalPart + "0".repeat(exponent - decimalPart.length);
+      }
+      return intPart + decimalPart.slice(0, exponent);
+    }
+
+    function normalizeId(value) {
+      if (value === null || value === undefined) return "";
+      let text = typeof value === "number" ? value.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 0 }) : String(value).trim();
+      if (!text) return "";
+      return decimalToIntegerString(text);
+    }
+
+    function extractMaterialIds(value) {
+      if (value === null || value === undefined) return [];
+      const text = String(value).trim();
+      if (!text) return [];
+      const parts = text.split(/[\/／\\|,，、;\s]+/);
+      const ids = [];
+      parts.forEach((part) => {
+        const id = normalizeId(part);
+        if (id && !ids.includes(id)) ids.push(id);
+      });
+      return ids;
+    }
+
+    function displayIds(ids) {
+      return ids.join("/");
+    }
+
+    function parseRate(value) {
+      if (value === null || value === undefined || value === "") return null;
+      if (typeof value === "number") {
+        return value <= 1 ? value * 100 : value;
+      }
+      const text = String(value).trim().replace(/,/g, "");
+      if (!text) return null;
+      const num = Number(text.replace("%", ""));
+      if (!Number.isFinite(num)) return null;
+      return text.includes("%") ? num : (num <= 1 ? num * 100 : num);
+    }
+
+    function readWorkbook(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const data = new Uint8Array(event.target.result);
+            resolve(XLSX.read(data, { type: "array", cellDates: false }));
+          } catch (error) {
+            reject(error);
+          }
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    function sheetToRows(workbook, sheetName) {
+      const ws = workbook.Sheets[sheetName];
+      return XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", blankrows: false, raw: true });
+    }
+
+    function findColumn(rows, candidates) {
+      const normalized = candidates.map(normalizeHeader);
+      const maxRows = Math.min(rows.length, 10);
+      for (let r = 0; r < maxRows; r += 1) {
+        const row = rows[r] || [];
+        for (let c = 0; c < row.length; c += 1) {
+          const header = normalizeHeader(row[c]);
+          if (!header) continue;
+          if (normalized.includes(header)) return { rowIndex: r, colIndex: c, header: row[c] };
+        }
+      }
+      return null;
+    }
+
+    function findColumns(rows, spec) {
+      const result = {};
+      for (const key of Object.keys(spec)) {
+        result[key] = findColumn(rows, spec[key]);
+      }
+      return result;
+    }
+
+    function renderBuckets() {
+      const list = $("bucketList");
+      list.innerHTML = "";
+      state.buckets.forEach((bucket, index) => {
+        const row = document.createElement("div");
+        row.className = "bucket-row";
+        row.innerHTML = `
+          <div>
+            <label>区间名称</label>
+            <input type="text" value="${escapeHtml(bucket.name)}" data-bucket="${index}" data-field="name">
+          </div>
+          <div>
+            <label>最小值%</label>
+            <input type="number" step="0.01" value="${bucket.min}" data-bucket="${index}" data-field="min">
+          </div>
+          <div>
+            <label>最大值%</label>
+            <input type="number" step="0.01" value="${bucket.max}" placeholder="无上限" data-bucket="${index}" data-field="max">
+          </div>
+          <div>
+            <label>启用</label>
+            <input type="checkbox" ${bucket.disabled ? "" : "checked"} data-bucket="${index}" data-field="enabled">
+          </div>
+          <button class="danger" type="button" data-remove="${index}">删除</button>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+      }[ch]));
+    }
+
+    function syncBucketsFromInputs() {
+      document.querySelectorAll("[data-bucket]").forEach((input) => {
+        const index = Number(input.dataset.bucket);
+        const field = input.dataset.field;
+        if (!state.buckets[index]) return;
+        if (field === "enabled") state.buckets[index].disabled = !input.checked;
+        else state.buckets[index][field] = input.value;
+      });
+    }
+
+    function getActiveBuckets() {
+      syncBucketsFromInputs();
+      return state.buckets
+        .filter((bucket) => !bucket.disabled)
+        .map((bucket) => ({
+          name: String(bucket.name || "").trim(),
+          min: bucket.min === "" ? null : Number(bucket.min),
+          max: bucket.max === "" ? null : Number(bucket.max)
+        }))
+        .filter((bucket) => bucket.name && Number.isFinite(bucket.min) && (bucket.max === null || Number.isFinite(bucket.max)));
+    }
+
+    function bucketForRate(rate, buckets) {
+      for (let i = 0; i < buckets.length; i += 1) {
+        const b = buckets[i];
+        const lowerOk = rate >= b.min;
+        const upperOk = b.max === null ? true : (i === buckets.length - 1 ? rate <= b.max : rate < b.max);
+        if (lowerOk && upperOk) return b.name;
+      }
+      return "未落入区间";
+    }
+
+    function ensureSummary(summary, producer, buckets) {
+      const key = String(producer || "未知制作人").trim() || "未知制作人";
+      if (!summary.has(key)) {
+        const item = { "制作人": key };
+        buckets.forEach((bucket) => item[bucket.name] = 0);
+        item["未落入区间"] = 0;
+        item["无物料ID"] = 0;
+        item["A有B无"] = 0;
+        item["点击率无效"] = 0;
+        item["总数"] = 0;
+        summary.set(key, item);
+      }
+      return summary.get(key);
+    }
+
+    function buildBIndex(workbook, sheetName) {
+      const rows = sheetToRows(workbook, sheetName);
+      const cols = findColumns(rows, {
+        materialId: ["物料ID", "物料id", "materialid", "id"],
+        ctr: ["点击率", "ctr", "CTR"]
+      });
+
+      const issues = [];
+      const duplicates = [];
+      const map = new Map();
+      const allIds = new Set();
+
+      if (!cols.materialId || !cols.ctr) {
+        issues.push({
+          "表": "B表",
+          "sheet": sheetName,
+          "问题": `无法识别${!cols.materialId ? "物料ID列" : ""}${!cols.materialId && !cols.ctr ? "、" : ""}${!cols.ctr ? "点击率列" : ""}`
+        });
+        return { rows, cols, map, allIds, duplicates, issues };
+      }
+
+      const start = Math.max(cols.materialId.rowIndex, cols.ctr.rowIndex) + 1;
+      for (let r = start; r < rows.length; r += 1) {
+        const row = rows[r] || [];
+        const ids = extractMaterialIds(row[cols.materialId.colIndex]);
+        if (!ids.length) continue;
+        ids.forEach((id) => {
+          allIds.add(id);
+          const entry = {
+            id,
+            rateRaw: row[cols.ctr.colIndex],
+            rate: parseRate(row[cols.ctr.colIndex]),
+            sheet: sheetName,
+            rowNumber: r + 1
+          };
+          if (map.has(id)) {
+            duplicates.push({
+              "物料ID": id,
+              "采用B表sheet": map.get(id).sheet,
+              "采用B表行号": map.get(id).rowNumber,
+              "采用点击率": map.get(id).rateRaw,
+              "重复B表sheet": sheetName,
+              "重复B表行号": r + 1,
+              "重复点击率": row[cols.ctr.colIndex],
+              "说明": "统计采用第一条，后续重复行仅警告"
+            });
+          } else {
+            map.set(id, entry);
+          }
+        });
+      }
+
+      return { rows, cols, map, allIds, duplicates, issues };
+    }
+
+    function processA(workbook, selectedSheets, bIndex, buckets) {
+      const summary = new Map();
+      const noMaterial = [];
+      const aMissingB = [];
+      const invalidRates = [];
+      const problemSheets = [...bIndex.issues];
+      const aIds = new Set();
+
+      selectedSheets.forEach((sheetName) => {
+        const rows = sheetToRows(workbook, sheetName);
+        const cols = findColumns(rows, {
+          materialId: ["物料ID", "物料id", "materialid", "id"],
+          producer: ["制作人", "作者", "负责人", "设计师", "producer"]
+        });
+
+        if (!cols.producer) {
+          problemSheets.push({
+            "表": "A表",
+            "sheet": sheetName,
+            "问题": "无法识别制作人列，已跳过该sheet"
+          });
+          return;
+        }
+
+        if (!cols.materialId) {
+          const start = cols.producer.rowIndex + 1;
+          let count = 0;
+          for (let r = start; r < rows.length; r += 1) {
+            const row = rows[r] || [];
+            const producer = String(row[cols.producer.colIndex] ?? "").trim();
+            if (!producer) continue;
+            const item = ensureSummary(summary, producer, buckets);
+            item["无物料ID"] += 1;
+            item["总数"] += 1;
+            count += 1;
+            noMaterial.push({
+              "A表sheet": sheetName,
+              "A表行号": r + 1,
+              "制作人": producer,
+              "物料ID": "",
+              "原因": "A表未识别到物料ID列"
+            });
+          }
+          problemSheets.push({
+            "表": "A表",
+            "sheet": sheetName,
+            "问题": `无法识别物料ID列，已将${count}行计入无物料ID`
+          });
+          return;
+        }
+
+        const start = Math.max(cols.materialId.rowIndex, cols.producer.rowIndex) + 1;
+        for (let r = start; r < rows.length; r += 1) {
+          const row = rows[r] || [];
+          const producer = String(row[cols.producer.colIndex] ?? "").trim();
+          if (!producer) continue;
+
+          const item = ensureSummary(summary, producer, buckets);
+          const ids = extractMaterialIds(row[cols.materialId.colIndex]);
+
+          if (!ids.length) {
+            item["无物料ID"] += 1;
+            item["总数"] += 1;
+            noMaterial.push({
+              "A表sheet": sheetName,
+              "A表行号": r + 1,
+              "制作人": producer,
+              "物料ID": "",
+              "原因": "A表物料ID为空"
+            });
+            continue;
+          }
+
+          ids.forEach((id) => aIds.add(id));
+          item["总数"] += 1;
+
+          const matched = ids
+            .map((id) => ({ id, entry: bIndex.map.get(id) }))
+            .filter((match) => match.entry);
+
+          if (!matched.length) {
+            item["A有B无"] += 1;
+            aMissingB.push({
+              "A表sheet": sheetName,
+              "A表行号": r + 1,
+              "制作人": producer,
+              "物料ID": displayIds(ids),
+              "原因": "A表有物料ID，但B表未找到"
+            });
+            continue;
+          }
+
+          const validMatches = matched.filter((match) => match.entry.rate !== null);
+          if (!validMatches.length) {
+            item["点击率无效"] += 1;
+            invalidRates.push({
+              "A表sheet": sheetName,
+              "A表行号": r + 1,
+              "制作人": producer,
+              "物料ID": displayIds(ids),
+              "B表sheet": matched.map((match) => match.entry.sheet).join("/"),
+              "B表行号": matched.map((match) => match.entry.rowNumber).join("/"),
+              "点击率原值": matched.map((match) => match.entry.rateRaw).join("/"),
+              "原因": "B表点击率无法解析"
+            });
+            continue;
+          }
+
+          validMatches.sort((a, b) => b.entry.rate - a.entry.rate);
+          const best = validMatches[0];
+          const b = best.entry;
+          if (b.rate === null) {
+            item["点击率无效"] += 1;
+            invalidRates.push({
+              "A表sheet": sheetName,
+              "A表行号": r + 1,
+              "制作人": producer,
+              "物料ID": displayIds(ids),
+              "B表sheet": b.sheet,
+              "B表行号": b.rowNumber,
+              "点击率原值": b.rateRaw,
+              "原因": "B表点击率无法解析"
+            });
+            continue;
+          }
+
+          const bucketName = bucketForRate(b.rate, buckets);
+          item[bucketName] = (item[bucketName] || 0) + 1;
+        }
+      });
+
+      const bMissingA = [];
+      bIndex.allIds.forEach((id) => {
+        if (!aIds.has(id)) {
+          const b = bIndex.map.get(id);
+          bMissingA.push({
+            "B表sheet": b ? b.sheet : "",
+            "B表行号": b ? b.rowNumber : "",
+            "物料ID": id,
+            "点击率": b ? b.rateRaw : "",
+            "原因": "B表有物料ID，但A表所有sheet均未找到"
+          });
+        }
+      });
+
+      return {
+        summaryRows: Array.from(summary.values()),
+        noMaterial,
+        aMissingB,
+        bMissingA,
+        duplicates: bIndex.duplicates,
+        invalidRates,
+        problemSheets
+      };
+    }
+
+    function arrayToSheet(rows, fallbackHeaders) {
+      const data = rows.length ? rows : [Object.fromEntries(fallbackHeaders.map((h) => [h, ""]))];
+      return XLSX.utils.json_to_sheet(data);
+    }
+
+    function buildOutput(result) {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.summaryRows, ["制作人", "总数"]), "汇总");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.noMaterial, ["A表sheet", "A表行号", "制作人", "物料ID", "原因"]), "无物料ID");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.aMissingB, ["A表sheet", "A表行号", "制作人", "物料ID", "原因"]), "A有B无警报");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.bMissingA, ["B表sheet", "B表行号", "物料ID", "点击率", "原因"]), "B有A无警报");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.duplicates, ["物料ID", "采用B表sheet", "采用B表行号", "采用点击率", "重复B表sheet", "重复B表行号", "重复点击率", "说明"]), "重复ID警告");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.invalidRates, ["A表sheet", "A表行号", "制作人", "物料ID", "B表sheet", "B表行号", "点击率原值", "原因"]), "点击率无效");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.problemSheets, ["表", "sheet", "问题"]), "问题sheet");
+      return wb;
+    }
+
+    function renderSheetsA() {
+      const box = $("sheetsA");
+      box.innerHTML = "";
+      if (!state.workbookA) {
+        box.style.display = "none";
+        return;
+      }
+      box.style.display = "block";
+      state.workbookA.SheetNames.forEach((name) => {
+        const row = document.createElement("label");
+        row.className = "sheet-row";
+        const checked = !/汇总|summary|total/i.test(name);
+        row.innerHTML = `
+          <input type="checkbox" data-sheet-a="${escapeHtml(name)}" ${checked ? "checked" : ""}>
+          <span>${escapeHtml(name)}</span>
+          <span class="pill">${checked ? "参与" : "默认排除"}</span>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    function renderSheetBOptions() {
+      const select = $("sheetB");
+      select.innerHTML = "";
+      if (!state.workbookB) {
+        select.disabled = true;
+        return;
+      }
+      state.workbookB.SheetNames.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+      });
+      select.disabled = false;
+    }
+
+    function selectedASheets() {
+      return Array.from(document.querySelectorAll("[data-sheet-a]:checked")).map((el) => el.dataset.sheetA);
+    }
+
+    function renderMetrics(result) {
+      const metrics = $("metrics");
+      const cells = [
+        ["制作人数", result.summaryRows.length],
+        ["无物料ID", result.noMaterial.length],
+        ["A有B无", result.aMissingB.length],
+        ["B有A无", result.bMissingA.length],
+        ["重复ID", result.duplicates.length]
+      ];
+      metrics.innerHTML = cells.map(([label, value]) => `
+        <div class="metric">
+          <strong>${value}</strong>
+          <span>${label}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderPreview(rows) {
+      const table = $("preview");
+      if (!rows.length) {
+        table.innerHTML = "<tbody><tr><td>没有汇总数据。</td></tr></tbody>";
+        return;
+      }
+      const headers = Object.keys(rows[0]);
+      table.innerHTML = `
+        <thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
+        <tbody>
+          ${rows.slice(0, 100).map((row) => `<tr>${headers.map((h) => `<td>${escapeHtml(row[h])}</td>`).join("")}</tr>`).join("")}
+        </tbody>
+      `;
+    }
+
+    $("fileA").addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        setStatus("正在读取 A 表...");
+        state.workbookA = await readWorkbook(file);
+        state.fileAName = file.name;
+        renderSheetsA();
+        setStatus(`A 表读取完成：${file.name}，共 ${state.workbookA.SheetNames.length} 个 sheet。`);
+      } catch (error) {
+        setStatus(`A 表读取失败：${error.message}`, true);
+      }
+    });
+
+    $("fileB").addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        setStatus("正在读取 B 表...");
+        state.workbookB = await readWorkbook(file);
+        state.fileBName = file.name;
+        renderSheetBOptions();
+        setStatus(`B 表读取完成：${file.name}，请选择用于匹配的 sheet。`);
+      } catch (error) {
+        setStatus(`B 表读取失败：${error.message}`, true);
+      }
+    });
+
+    $("bucketList").addEventListener("click", (event) => {
+      const remove = event.target.dataset.remove;
+      if (remove === undefined) return;
+      syncBucketsFromInputs();
+      state.buckets.splice(Number(remove), 1);
+      renderBuckets();
+    });
+
+    $("addBucket").addEventListener("click", () => {
+      syncBucketsFromInputs();
+      state.buckets.push({ name: "新区间", min: 0, max: "" });
+      renderBuckets();
+    });
+
+    $("resetBucket").addEventListener("click", () => {
+      state.buckets = structuredClone(DEFAULT_BUCKETS);
+      renderBuckets();
+    });
+
+    $("run").addEventListener("click", () => {
+      try {
+        if (!window.XLSX) throw new Error("Excel 解析库未加载，请确认网络可访问 CDN 后刷新页面。");
+        if (!state.workbookA) throw new Error("请先上传 A 表。");
+        if (!state.workbookB) throw new Error("请先上传 B 表。");
+        const sheets = selectedASheets();
+        if (!sheets.length) throw new Error("请至少选择一个 A 表 sheet。");
+        const buckets = getActiveBuckets();
+        if (!buckets.length) throw new Error("请至少配置一个有效点击率区间。");
+
+        setStatus("正在统计...");
+        const bIndex = buildBIndex(state.workbookB, $("sheetB").value);
+        const result = processA(state.workbookA, sheets, bIndex, buckets);
+        state.outputWorkbook = buildOutput(result);
+
+        renderMetrics(result);
+        renderPreview(result.summaryRows);
+        $("resultPanel").style.display = "block";
+        $("download").disabled = false;
+        setStatus([
+          "统计完成。",
+          `制作人数：${result.summaryRows.length}`,
+          `无物料ID：${result.noMaterial.length}`,
+          `A有B无：${result.aMissingB.length}`,
+          `B有A无：${result.bMissingA.length}`,
+          `B表重复ID：${result.duplicates.length}`,
+          `问题sheet：${result.problemSheets.length}`
+        ].join("\n"));
+      } catch (error) {
+        $("download").disabled = true;
+        setStatus(error.message, true);
+      }
+    });
+
+    $("download").addEventListener("click", () => {
+      if (!state.outputWorkbook) return;
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+      XLSX.writeFile(state.outputWorkbook, `天马点击率汇总_${stamp}.xlsx`);
+    });
+
+    renderBuckets();
+  </script>
+</body>
+</html>
