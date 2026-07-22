@@ -404,6 +404,15 @@
       return ids.join("/");
     }
 
+    function isDeletedFlag(value) {
+      if (value === null || value === undefined) return false;
+      if (typeof value === "boolean") return value;
+      if (typeof value === "number") return value !== 0;
+      const text = String(value).trim().toLowerCase();
+      if (!text) return false;
+      return ["1", "true", "yes", "y", "delete", "deleted", "del", "删除", "是", "已删除", "删", "作废", "废弃", "忽略"].includes(text);
+    }
+
     function parseRate(value) {
       if (value === null || value === undefined || value === "") return null;
       if (typeof value === "number") {
@@ -549,11 +558,13 @@
       const rows = sheetToRows(workbook, sheetName);
       const cols = findColumns(rows, {
         materialId: ["物料ID", "物料id", "materialid", "id"],
-        ctr: ["点击率", "ctr", "CTR"]
+        ctr: ["点击率", "ctr", "CTR"],
+        deleted: ["删除", "是否删除", "删除标识", "删除标记", "已删除", "delete", "deleted", "isdeleted", "ignore", "忽略"]
       });
 
       const issues = [];
       const duplicates = [];
+      const ignoredDeleted = [];
       const map = new Map();
       const allIds = new Set();
 
@@ -563,12 +574,24 @@
           "sheet": sheetName,
           "问题": `无法识别${!cols.materialId ? "物料ID列" : ""}${!cols.materialId && !cols.ctr ? "、" : ""}${!cols.ctr ? "点击率列" : ""}`
         });
-        return { rows, cols, map, allIds, duplicates, issues };
+        return { rows, cols, map, allIds, duplicates, issues, ignoredDeleted };
       }
 
       const start = Math.max(cols.materialId.rowIndex, cols.ctr.rowIndex) + 1;
       for (let r = start; r < rows.length; r += 1) {
         const row = rows[r] || [];
+        if (cols.deleted && isDeletedFlag(row[cols.deleted.colIndex])) {
+          ignoredDeleted.push({
+            "表": "B表",
+            "sheet": sheetName,
+            "行号": r + 1,
+            "制作人": "",
+            "物料ID": displayIds(extractMaterialIds(row[cols.materialId.colIndex])),
+            "删除标识": row[cols.deleted.colIndex],
+            "说明": "删除标识列命中，已忽略"
+          });
+          continue;
+        }
         const ids = extractMaterialIds(row[cols.materialId.colIndex]);
         if (!ids.length) continue;
         ids.forEach((id) => {
@@ -597,7 +620,7 @@
         });
       }
 
-      return { rows, cols, map, allIds, duplicates, issues };
+      return { rows, cols, map, allIds, duplicates, issues, ignoredDeleted };
     }
 
     function processA(workbook, selectedSheets, bIndex, buckets) {
@@ -606,13 +629,15 @@
       const aMissingB = [];
       const invalidRates = [];
       const problemSheets = [...bIndex.issues];
+      const ignoredDeleted = [...(bIndex.ignoredDeleted || [])];
       const aIds = new Set();
 
       selectedSheets.forEach((sheetName) => {
         const rows = sheetToRows(workbook, sheetName);
         const cols = findColumns(rows, {
           materialId: ["物料ID", "物料id", "materialid", "id"],
-          producer: ["制作人", "作者", "负责人", "设计师", "producer"]
+          producer: ["制作人", "作者", "负责人", "设计师", "producer"],
+          deleted: ["删除", "是否删除", "删除标识", "删除标记", "已删除", "delete", "deleted", "isdeleted", "ignore", "忽略"]
         });
 
         if (!cols.producer) {
@@ -631,6 +656,18 @@
             const row = rows[r] || [];
             const producer = String(row[cols.producer.colIndex] ?? "").trim();
             if (!producer) continue;
+            if (cols.deleted && isDeletedFlag(row[cols.deleted.colIndex])) {
+              ignoredDeleted.push({
+                "表": "A表",
+                "sheet": sheetName,
+                "行号": r + 1,
+                "制作人": producer,
+                "物料ID": "",
+                "删除标识": row[cols.deleted.colIndex],
+                "说明": "删除标识列命中，已忽略"
+              });
+              continue;
+            }
             const item = ensureSummary(summary, producer, buckets);
             item["无物料ID"] += 1;
             item["总数"] += 1;
@@ -656,6 +693,18 @@
           const row = rows[r] || [];
           const producer = String(row[cols.producer.colIndex] ?? "").trim();
           if (!producer) continue;
+          if (cols.deleted && isDeletedFlag(row[cols.deleted.colIndex])) {
+            ignoredDeleted.push({
+              "表": "A表",
+              "sheet": sheetName,
+              "行号": r + 1,
+              "制作人": producer,
+              "物料ID": displayIds(extractMaterialIds(row[cols.materialId.colIndex])),
+              "删除标识": row[cols.deleted.colIndex],
+              "说明": "删除标识列命中，已忽略"
+            });
+            continue;
+          }
 
           const item = ensureSummary(summary, producer, buckets);
           const ids = extractMaterialIds(row[cols.materialId.colIndex]);
@@ -752,6 +801,7 @@
         bMissingA,
         duplicates: bIndex.duplicates,
         invalidRates,
+        ignoredDeleted,
         problemSheets
       };
     }
@@ -769,6 +819,7 @@
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.bMissingA, ["B表sheet", "B表行号", "物料ID", "点击率", "原因"]), "B有A无警报");
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.duplicates, ["物料ID", "采用B表sheet", "采用B表行号", "采用点击率", "重复B表sheet", "重复B表行号", "重复点击率", "说明"]), "重复ID警告");
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.invalidRates, ["A表sheet", "A表行号", "制作人", "物料ID", "B表sheet", "B表行号", "点击率原值", "原因"]), "点击率无效");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.ignoredDeleted, ["表", "sheet", "行号", "制作人", "物料ID", "删除标识", "说明"]), "已删除忽略");
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.problemSheets, ["表", "sheet", "问题"]), "问题sheet");
       return wb;
     }
@@ -919,6 +970,7 @@
           `A有B无：${result.aMissingB.length}`,
           `B有A无：${result.bMissingA.length}`,
           `B表重复ID：${result.duplicates.length}`,
+          `已删除忽略：${result.ignoredDeleted.length}`,
           `问题sheet：${result.problemSheets.length}`
         ].join("\n"));
       } catch (error) {
