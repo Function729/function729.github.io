@@ -310,7 +310,7 @@
         <button id="addBucket" type="button">新增区间</button>
         <button id="resetBucket" type="button">恢复默认区间</button>
       </div>
-      <p class="hint">最小值含边界，最大值不含边界；最大值留空表示无上限。A 表物料ID支持 123/456 组合，会取可匹配 ID 中点击率最高的一个。</p>
+      <p class="hint">最小值含边界，最大值不含边界；最大值留空表示无上限。A 表物料ID支持 123/456 组合，会把可匹配 ID 的点击率相加后再分段。</p>
     </section>
 
     <section class="panel">
@@ -411,6 +411,22 @@
       const text = String(value).trim().toLowerCase();
       if (!text) return false;
       return ["1", "true", "yes", "y", "delete", "deleted", "del", "删除", "是", "已删除", "删", "作废", "废弃", "忽略"].includes(text);
+    }
+
+    function rowHasReviewKeyword(row) {
+      const text = (row || [])
+        .map((cell) => String(cell ?? "").trim())
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return text.includes("全程回顾") || text.includes("全程回顾物料");
+    }
+
+    function getReviewKeywordText(row) {
+      return (row || [])
+        .map((cell) => String(cell ?? "").trim())
+        .filter(Boolean)
+        .join(" | ");
     }
 
     function parseRate(value) {
@@ -565,6 +581,7 @@
       const issues = [];
       const duplicates = [];
       const ignoredDeleted = [];
+      const ignoredKeywords = [];
       const map = new Map();
       const allIds = new Set();
 
@@ -574,7 +591,7 @@
           "sheet": sheetName,
           "问题": `无法识别${!cols.materialId ? "物料ID列" : ""}${!cols.materialId && !cols.ctr ? "、" : ""}${!cols.ctr ? "点击率列" : ""}`
         });
-        return { rows, cols, map, allIds, duplicates, issues, ignoredDeleted };
+        return { rows, cols, map, allIds, duplicates, issues, ignoredDeleted, ignoredKeywords };
       }
 
       const start = Math.max(cols.materialId.rowIndex, cols.ctr.rowIndex) + 1;
@@ -589,6 +606,18 @@
             "物料ID": displayIds(extractMaterialIds(row[cols.materialId.colIndex])),
             "删除标识": row[cols.deleted.colIndex],
             "说明": "删除标识列命中，已忽略"
+          });
+          continue;
+        }
+        if (rowHasReviewKeyword(row)) {
+          ignoredKeywords.push({
+            "表": "B表",
+            "sheet": sheetName,
+            "行号": r + 1,
+            "制作人": "",
+            "物料ID": displayIds(extractMaterialIds(row[cols.materialId.colIndex])),
+            "命中内容": getReviewKeywordText(row),
+            "说明": "命中全程回顾关键词，已忽略"
           });
           continue;
         }
@@ -620,7 +649,7 @@
         });
       }
 
-      return { rows, cols, map, allIds, duplicates, issues, ignoredDeleted };
+      return { rows, cols, map, allIds, duplicates, issues, ignoredDeleted, ignoredKeywords };
     }
 
     function processA(workbook, selectedSheets, bIndex, buckets) {
@@ -630,6 +659,7 @@
       const invalidRates = [];
       const problemSheets = [...bIndex.issues];
       const ignoredDeleted = [...(bIndex.ignoredDeleted || [])];
+      const ignoredKeywords = [...(bIndex.ignoredKeywords || [])];
       const aIds = new Set();
 
       selectedSheets.forEach((sheetName) => {
@@ -665,6 +695,18 @@
                 "物料ID": "",
                 "删除标识": row[cols.deleted.colIndex],
                 "说明": "删除标识列命中，已忽略"
+              });
+              continue;
+            }
+            if (rowHasReviewKeyword(row)) {
+              ignoredKeywords.push({
+                "表": "A表",
+                "sheet": sheetName,
+                "行号": r + 1,
+                "制作人": producer,
+                "物料ID": "",
+                "命中内容": getReviewKeywordText(row),
+                "说明": "命中全程回顾关键词，已忽略"
               });
               continue;
             }
@@ -705,6 +747,18 @@
             });
             continue;
           }
+          if (rowHasReviewKeyword(row)) {
+            ignoredKeywords.push({
+              "表": "A表",
+              "sheet": sheetName,
+              "行号": r + 1,
+              "制作人": producer,
+              "物料ID": displayIds(extractMaterialIds(row[cols.materialId.colIndex])),
+              "命中内容": getReviewKeywordText(row),
+              "说明": "命中全程回顾关键词，已忽略"
+            });
+            continue;
+          }
 
           const item = ensureSummary(summary, producer, buckets);
           const ids = extractMaterialIds(row[cols.materialId.colIndex]);
@@ -741,6 +795,17 @@
             continue;
           }
 
+          const missingIds = ids.filter((id) => !bIndex.map.has(id));
+          if (missingIds.length) {
+            aMissingB.push({
+              "A表sheet": sheetName,
+              "A表行号": r + 1,
+              "制作人": producer,
+              "物料ID": displayIds(missingIds),
+              "原因": `组合物料ID中部分ID未在B表找到；本行按已找到ID点击率相加统计：${displayIds(matched.map((match) => match.id))}`
+            });
+          }
+
           const validMatches = matched.filter((match) => match.entry.rate !== null);
           if (!validMatches.length) {
             item["点击率无效"] += 1;
@@ -757,25 +822,22 @@
             continue;
           }
 
-          validMatches.sort((a, b) => b.entry.rate - a.entry.rate);
-          const best = validMatches[0];
-          const b = best.entry;
-          if (b.rate === null) {
-            item["点击率无效"] += 1;
+          const combinedRate = validMatches.reduce((sum, match) => sum + match.entry.rate, 0);
+          const invalidMatches = matched.filter((match) => match.entry.rate === null);
+          if (invalidMatches.length) {
             invalidRates.push({
               "A表sheet": sheetName,
               "A表行号": r + 1,
               "制作人": producer,
-              "物料ID": displayIds(ids),
-              "B表sheet": b.sheet,
-              "B表行号": b.rowNumber,
-              "点击率原值": b.rateRaw,
-              "原因": "B表点击率无法解析"
+              "物料ID": displayIds(invalidMatches.map((match) => match.id)),
+              "B表sheet": invalidMatches.map((match) => match.entry.sheet).join("/"),
+              "B表行号": invalidMatches.map((match) => match.entry.rowNumber).join("/"),
+              "点击率原值": invalidMatches.map((match) => match.entry.rateRaw).join("/"),
+              "原因": `组合物料ID中部分点击率无法解析；本行按可解析ID点击率相加统计：${displayIds(validMatches.map((match) => match.id))}`
             });
-            continue;
           }
 
-          const bucketName = bucketForRate(b.rate, buckets);
+          const bucketName = bucketForRate(combinedRate, buckets);
           item[bucketName] = (item[bucketName] || 0) + 1;
         }
       });
@@ -802,6 +864,7 @@
         duplicates: bIndex.duplicates,
         invalidRates,
         ignoredDeleted,
+        ignoredKeywords,
         problemSheets
       };
     }
@@ -820,6 +883,7 @@
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.duplicates, ["物料ID", "采用B表sheet", "采用B表行号", "采用点击率", "重复B表sheet", "重复B表行号", "重复点击率", "说明"]), "重复ID警告");
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.invalidRates, ["A表sheet", "A表行号", "制作人", "物料ID", "B表sheet", "B表行号", "点击率原值", "原因"]), "点击率无效");
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.ignoredDeleted, ["表", "sheet", "行号", "制作人", "物料ID", "删除标识", "说明"]), "已删除忽略");
+      XLSX.utils.book_append_sheet(wb, arrayToSheet(result.ignoredKeywords, ["表", "sheet", "行号", "制作人", "物料ID", "命中内容", "说明"]), "关键词忽略");
       XLSX.utils.book_append_sheet(wb, arrayToSheet(result.problemSheets, ["表", "sheet", "问题"]), "问题sheet");
       return wb;
     }
@@ -971,6 +1035,7 @@
           `B有A无：${result.bMissingA.length}`,
           `B表重复ID：${result.duplicates.length}`,
           `已删除忽略：${result.ignoredDeleted.length}`,
+          `关键词忽略：${result.ignoredKeywords.length}`,
           `问题sheet：${result.problemSheets.length}`
         ].join("\n"));
       } catch (error) {
