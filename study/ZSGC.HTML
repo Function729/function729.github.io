@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>增删改查</title>
+    <style>
+        table{
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th,td{
+            border: 1px solid #ddd;
+            text-align: center;
+            padding: 2px;
+            position: relative;
+        }
+        th{
+            background-color: #f7e7e7;
+        }
+        button{
+            margin-left: 5px ;
+        }
+        .td-overlay-input{
+        position:absolute;
+        top :0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        padding : 4px 8px; 
+        border : 2px solid #b3b3b3;
+        border-radius :2px;
+        box-Sizing : border-box;
+        font-Size :inherit;
+        font-Family: inherit;
+        background: white;
+        z-Index : 10;
+        outline: none;  
+        text-align: center;
+}
+        .td-overlay-input:focus {
+        border-color: rgb(18, 152, 254);
+        border-radius: 4px;
+        box-shadow: 0 0 0 1px rgba(11, 104, 255, 0.806);
+  }
+input.td-overlay-input::placeholder {
+  color: #aaa;
+  font-size: 13px;
+  font-style: italic;
+}
+    </style>
+</head>
+<body>
+    <h1 style="text-align: center;">增删改查</h1>
+    <button onclick="AddRow()">新增数据</button>
+    <table id="table1">
+        <tr>
+            <th>姓名</th>
+            <th>联系方式</th>
+            <th>操作</th>
+        </tr>
+        <tr>
+            <td>张永昊</td>
+            <td>18359626723</td>
+            <td>
+                <button onclick="EditRow(this)">编辑</button><button onclick="DeleteRow(this)">删除</button>
+                
+            </td>
+        </tr>
+    </table>
+    <script src="./table.js">
+
+    </script>
+</body>
+</html>
