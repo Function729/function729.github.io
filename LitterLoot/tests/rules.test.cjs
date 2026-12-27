@@ -1,0 +1,124 @@
+const test=require('node:test'), assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const env={setTimeout,clearTimeout};
+vm.runInNewContext(['game','motion','storage'].map(k=>fs.readFileSync('src/core/'+k+'.js','utf8')).join('\n')+
+'\nObject.assign(this,{Motion,Match,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook})',env);
+const {Motion,Match,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook}=env;
+const N=1000000000,rand=()=>.5;
+const freshMatch=()=>new Match(fresh(N,rand),rand);
+const ticks=(m,n)=>{for(let i=0;i<Math.round(60*n);i++)m.step(1/60)};
+function lift(m){assert.ok(m.scoop());ticks(m,.55);assert.equal(m.mode,'sift')}
+function shake(m,power=1){ticks(m,.12);assert.ok(m.shake(power,1))}
+function sift(m){let n=0;while(m.mode==='sift'&&n++<15)shake(m);assert.equal(m.mode,'reveal');return n}
+function tip(m){ticks(m,1.5);assert.equal(m.mode,'tip');assert.ok(m.pour(1));assert.ok(!m.pour(-1));ticks(m,1.9);assert.equal(m.mode,'aim')}
+test('first dig guaranteed once, subsequent misses stay at bed',()=>{
+ const m=freshMatch();m.move(.95,.95,false);lift(m);assert.equal(m.hand.length,1);sift(m);tip(m);
+ assert.equal(m.p.coins,3);assert.equal(m.p.clean,1);assert.equal(m.p.owned[1],true);
+ const r=new Match(unpack(JSON.stringify(m.p)));r.move(.04,.04,false);lift(r);sift(r);ticks(r,2);assert.equal(r.mode,'aim');assert.equal(r.p.coins,3)
+});
+test('reveal and collection are independent through loss and reload',()=>{
+ for(const revealed of [false,true]){
+   const m=freshMatch();lift(m);if(revealed){shake(m);shake(m);shake(m)}
+   shake(m,3);sift(m);ticks(m,2);
+   const p=unpack(JSON.stringify(m.p));assert.equal(p.seen[0],revealed);assert.equal(p.pile.length,3);assert.equal(p.count[0],0);
+   assert.equal(p.coins,0);const r=new Match(p);lift(r);sift(r);tip(r);assert.equal(p.count[0],1);assert.equal(p.coins,3)
+ }
+});
+test('deep scoop reveals three, one drops, two identical deposits paid once',()=>{
+ const p=preset(N,'triple'),m=new Match(p);lift(m);assert.equal(m.hand.length,3);
+ for(let i=0;i<5;i++)shake(m,.89);
+ assert.equal(m.hand.filter(h=>h.open).length,3);assert.ok(p.seen[0]&&p.seen[3]);shake(m,3);
+ sift(m);tip(m);assert.equal(p.pile.length,1);assert.equal(p.pile[0].k,3);
+ assert.equal(p.count[0],2);assert.equal(p.count[3],0);assert.equal(p.coins,24);
+ assert.ok(m.equip(0,1,N));assert.equal(p.gear[0],0);assert.ok(valid(p));
+ lift(m);sift(m);tip(m);assert.equal(p.count[3],1);assert.equal(p.coins,32)
+});
+test('same location and movement compare scoop capacity, stability and grain',()=>{
+ function run(wide,sand){
+   const p=preset(N,'triple');p.gear=[sand,wide,0,0];const m=new Match(p);lift(m);
+   assert.equal(m.hand.length,wide?3:1);shake(m,1.65);assert.equal(m.roll>0,!wide);return sift(m)
+ }
+ assert.ok(run(1,0)>run(0,0));assert.ok(run(1,1)>run(1,0))
+});
+test('feed limited to three minutes, once per interval, never under 15',()=>{
+ for(let i=0;i<16;i++){
+   const r=()=>i/16,p=fresh(N,r),m=new Match(p,r);assert.equal(p.next,N+(15+i)*min);
+   assert.ok(m.feed(N));assert.ok(!m.feed(N));assert.equal(p.next,N+(15+Math.max(i-3,0))*min);
+   m.arrive(p.next);assert.equal(p.fed,false);assert.equal(p.pile.length,4)
+ }
+});
+test('offline cap includes existing, clock cannot go backwards, full pauses',()=>{
+ const m=freshMatch(),p=m.p;m.arrive(N+400*min);assert.equal(p.pile.length,5);assert.equal(p.next,0);
+ m.arrive(N);assert.equal(p.last,N+400*min);lift(m);sift(m);tip(m);assert.equal(p.next,N+423*min);
+ m.arrive(N+422*min);assert.equal(p.pile.length,4);m.arrive(N+423*min);assert.equal(p.pile.length,5)
+});
+test('buy, unlock before clearing, reload, no double debit, no associated auto-discovery',()=>{
+ const m=freshMatch(),p=m.p;p.coins=12;const before=JSON.stringify(p.pile);
+ m.equip(0,1,N);assert.equal(p.coins,6);assert.ok(p.owned[0]);assert.equal(p.gear[0],0);
+ const save=unpack(JSON.stringify(p)),r=new Match(save);assert.ok(r.equip(0,1,N));assert.equal(save.coins,6);
+ assert.equal(JSON.stringify(save.pile),before);assert.equal(save.seen[3],false)
+});
+test('clear before swap, do not reset timer or reroll, recheck visits during selection',()=>{
+ const p=preset(N,'empty'),m=new Match(p,rand),t=p.next;
+ assert.equal(m.equip(0,1,N),'');assert.equal(m.equip(0,0,N),'');assert.equal(p.next,t);
+ assert.ok(m.equip(0,1,t));assert.equal(p.pile.length,1);assert.equal(p.gear[0],0);
+ p.owned[2]=true;const id=p.pile[0].id;m.equip(2,1,t);assert.equal(p.pile[0].id,id)
+});
+test('special and ordinary pools on both materials',()=>{
+ for(let i=0;i<2;i++){
+  const p=preset(N,'empty');p.gear[0]=i;
+  spawn(p,()=>.05);assert.equal(p.pile[0].k,2+i);
+  spawn(p,()=>.4);assert.equal(p.pile[1].k,0);
+  spawn(p,()=>.85);assert.equal(p.pile[2].k,1)
+ }
+});
+test('relax only uses known drops, no save, normal clock untouched',()=>{
+ const p=fresh(N,rand);p.seen[2]=true;const before=JSON.stringify(p);const copy=JSON.parse(before);
+ const m=new Match(copy,rand,e=>assert.notEqual(e,'save'),true);
+ for(let i=0;i<5;i++){lift(m);assert.ok(m.hand.every(h=>h.a.k===2));sift(m);tip(m)}
+ assert.equal(JSON.stringify(copy),before);assert.ok(m.equip(0,1,N));assert.equal(JSON.stringify(p),before)
+});
+test('invalid data rejected; failed read blocks overwrite, failed save keeps newest snapshot',async()=>{
+ assert.throws(()=>unpack('invalid'));assert.throws(()=>unpack('{}'));assert.equal(unpack(''),null);
+ let storage=[],fail=true;
+ const io={load:async()=>{if(fail)throw Error('offline');return ''},save:async s=>{if(fail)throw Error();storage.push(s)}};
+ const a=new Notebook(io),p=fresh(N,rand);
+ await a.read();a.change(p);assert.equal(a.pending,'');assert.equal(storage.length,0);
+ fail=false;await a.read();a.delay=0;fail=true;a.change(p);await new Promise(r=>setImmediate(r));
+ assert.equal(a.state,'unsaved');p.coins=3;a.change(p);a.delay=0;fail=false;await a.flush();
+ assert.equal(JSON.parse(storage[0]).coins,3);assert.equal(storage.length,1)
+});
+test('delayed recovery keeps original bed, combines local rewards without repurchase',()=>{
+ const a=fresh(N,rand),b=fresh(N+20*min,rand);
+ a.owned[0]=b.owned[0]=true;a.coins=10;b.coins=3;b.count[1]=3;b.clean=3;b.seen[1]=true;
+ a.pile.pop();const p=combine(a,b);assert.equal(p.coins,19);assert.equal(p.pile.length,2);
+ assert.equal(p.count[1],3);assert.ok(p.owned[2]);assert.equal(p.next,N+23*min)
+});
+function rig(ms=60){
+ const m=freshMatch(),s=new Motion(m);let time=200;
+ const send=(n,x=0,y=0,ax=null,ay=null)=>{
+   for(let i=0;i<n;i++){time+=ms;m.step(ms/1000);s.frame({x,y,ax,ay},time)}
+ };
+ send(Math.ceil(280/ms));return {m,s,send}
+}
+test('gyro-only 60ms and web 16ms traces to deposit, no accidental auto-pour',()=>{
+ for(const ms of [60,16]){
+   const {m,send}=rig(ms),go=(t,...d)=>send(Math.ceil(t/ms),...d);
+   go(170,-1.4);go(160,1.3);assert.equal(m.mode,'dig');go(640);
+   for(let i=0;i<5;i++)go(184,0,1.5*(i%2?1:-1));
+   go(1500,0,2.1);assert.equal(m.mode,'tip');assert.equal(m.p.clean,0);
+   go(200);go(520,0,-1.9);go(2000);assert.equal(m.p.clean,1);
+ }
+});
+test('push alone does not scoop, softer push plus wrist does, recenter at lock',()=>{
+ const {m,s,send}=rig();s.travel=true;send(4,0,0,0,2.8);send(2);assert.equal(m.mode,'aim');
+ send(3,-.74,0,0,2.2);send(2,.8);assert.equal(m.mode,'dig');
+ const a=rig();a.m.move(.43,.51,true);a.s.clear();a.send(3,0,1);assert.equal(a.m.x,.43);
+ a.send(10,0,1.4);assert.ok(a.m.x>.55);
+ const b=rig();b.s.travel=true;b.send(4,0,0,2,0);assert.ok(b.m.x>.5)
+});
+test('unpaired forward movement is eventually applied, push plus wrist keeps the original spot',()=>{
+ const a=rig();a.s.travel=true;a.send(4,0,0,0,2);assert.equal(a.m.y,.51);a.send(12,0,0,0,0);assert.ok(a.m.y<.41);
+ const b=rig();b.s.travel=true;b.send(4,0,0,0,2);b.send(2,-.86,0,0,0);b.send(2,.8,0,0,0);
+ assert.equal(b.m.mode,'dig');assert.equal(b.m.y,.51)
+});

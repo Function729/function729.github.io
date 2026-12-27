@@ -1,0 +1,6 @@
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#ffddaa;color:#593629;font-family:sans-serif}
+body,canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#game{position:absolute;display:block;width:100%;height:100%;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#wait{position:absolute;text-align:center;left:8%;top:38%;right:8%;pointer-events:none}
+#wait strong{font-size:30px}
+#safe{visibility:hidden;position:absolute;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}

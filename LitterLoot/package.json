@@ -1,0 +1,16 @@
+{
+  "name": "litter-loot",
+  "private": true,
+  "version": "0.1.0",
+  "description": "今天铲到啥 · 体感铲猫砂可行性原型",
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "dev": "node scripts/serve.cjs",
+    "preview": "node scripts/serve.cjs",
+    "pack": "python scripts/pack.py"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
