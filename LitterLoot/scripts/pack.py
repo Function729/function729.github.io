@@ -3,6 +3,7 @@ from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import json
+import sys
 
 root = Path(__file__).resolve().parents[1]
 dist = root / 'dist'
@@ -23,7 +24,8 @@ for target in ['web', 'xhs']:
     folder = dist / target
     content = [folder / x for x in ('index.html', 'game.css', 'game.js')]
     out = dist / ('LitterLoot-' + target + '.zip')
-    pack(out, folder, content)
+    if '--web-only' not in sys.argv or target == 'web':
+        pack(out, folder, content)
     files.extend(content + [out])
 for folder in ('src','scripts','tests','docs','release-assets'):
     files.extend(p for p in (root/folder).rglob('*') if p.is_file() and p.suffix.lower() in (
@@ -31,4 +33,3 @@ for folder in ('src','scripts','tests','docs','release-assets'):
 files.extend(p for p in (root/'README.md',root/'.gitignore') if p.exists())
 (root/'archives').mkdir(exist_ok=True)
 pack(root/'archives'/('LitterLoot-'+version+'-source.zip'), root, files)
-

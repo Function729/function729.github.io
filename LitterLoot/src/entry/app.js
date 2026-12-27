@@ -62,7 +62,8 @@ function openPanel(what){
 function play(p,relax){
   flakes=[];spills=[];swap=0;gleam=0;
   game=new Match(p,Math.random,event,relax);
-  if(!motion){motion=new Motion(game);motion.travel=host.linear}else motion.game=game;
+  if(!motion)motion=host.makeMotion?host.makeMotion(game):new Motion(game);
+  else motion.game=game;
   openPanel('')
 }
 function startTrial(kind){
@@ -93,6 +94,7 @@ async function toggleMotion(){
       lastData=performance.now();
       if(waiting){waiting=false;live=true;toast('已开启体感，轻轻转动手腕')}
       if(panel==='control'){
+        if(motion.preview){motion.preview(frame,lastData);return}
         const t=motion.stats;
         motion.stats={rate:Math.round(1000/Math.max(1,lastData-(t.stamp||lastData-60))),stamp:lastData,
           linear:frame.ax!=null,x:frame.x,y:frame.y};

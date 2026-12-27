@@ -85,7 +85,9 @@ async function sensorFlow(browser,kind){
      await new Promise(resolve=>setTimeout(resolve,58))
    }
  },{n,x,y,ay});
- await pulse(6);await pulse(3,kind==='gyro'?-.86:-1.45,0,2);await pulse(3,1.33);await pulse(12);
+ await pulse(6);
+ if(kind==='gyro'){await pulse(3,-.86,0,2);await pulse(3,.86);assert.ok((await read(page)).first)}
+ await pulse(3,kind==='gyro'?-2.1:-1.45,0,2);await pulse(3,1.65);await pulse(12);
  const state=()=>kind==='gyro'?read(page):page.evaluate(()=>window.saved.at(-1));
  assert.equal((await state()).first,false,'no scoop '+kind);
  for(let i=0;i<6;i++)await pulse(3,0,i%2?1.52:-1.52);

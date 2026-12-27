@@ -76,6 +76,7 @@ function sheet(){
       openPanel('');if(!game.relax&&!game.feed(nowGame()))toast(p.next?'这轮已经喂过啦':'先清理一下砂盆吧')
     },'hot')
   }else if(panel==='control'){
+    if(motion.preview)return webControls(y,line);
     const s=motion.stats;
     line(live?'接收中 · '+(s.rate||0)+' Hz  ·  '+(s.linear?'角速度和加速度':'角速度'):waiting?'等待传感器数据':'当前使用手势',90,16,teal);
     line(live?'压腕 '+(s.x||0).toFixed(2)+'    侧翻 '+(s.y||0).toFixed(2)+' rad/s':'轻倾定位 · 压腕回挑 · 抖砂 · 侧翻',121,14);
@@ -113,7 +114,7 @@ function sheet(){
     row(sound?'音效  ·  开':'音效  ·  关',233,()=>{sound=!sound;beep(680,.055)});
     row(trial?'快进时间 / 切换试验盆':'进入试验盆',296,()=>openPanel('trial'));
     line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',362,14);
-    line('今天铲到啥   v0.1.0',393,14);
+    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.1.1'),393,14);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }
