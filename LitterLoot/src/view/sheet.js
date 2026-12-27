@@ -103,9 +103,9 @@ function sheet(){
     }else{line('进入后可在此处快进时间',365);line('随时退出，回到自己的砂盆',400)}
   }else if(panel==='pause'){
     at(C,y+143,1);cat(p.gear[3],0,true);end();
-    line('拖动选位置，向上快划下铲',234,17,ink);
+    line('点砂面选位置，向上快划下铲',234,17,ink);
     line('左右轻划筛砂，转到桶口再侧划',267,16,ink);
-    line('体感时先压腕再回挑，轻抖后侧翻',300,16,ink);
+    line(host.xhs?'体感时先压腕再回挑，轻抖后侧翻':'体感模式下点选落点，压腕再回挑',300,16,ink);
     row('继续玩',385,()=>openPanel(''),'hot');
     row('设置',445,()=>openPanel('options'))
   }else{
@@ -114,7 +114,7 @@ function sheet(){
     row(sound?'音效  ·  开':'音效  ·  关',233,()=>{sound=!sound;beep(680,.055)});
     row(trial?'快进时间 / 切换试验盆':'进入试验盆',296,()=>openPanel('trial'));
     line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',362,14);
-    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.1.1'),393,14);
+    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.1.2'),393,14);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }

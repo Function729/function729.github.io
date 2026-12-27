@@ -28,6 +28,8 @@ function slide(e,id){
     if(now-a.start<370&&rise>43*S&&rise>Math.abs(span)*1.12){
       game.move(a.aim[0],a.aim[1],true);game.scoop();return
     }
+    // In Web motion mode, finger jitter on release must not nudge the tap.
+    if(!host.xhs&&live)return;
     if(a.bed)locate(q);
     if(now-a.start>370){
       a.start=now;a.q=q;a.aim=[game.x,game.y]
@@ -50,6 +52,7 @@ function up(e,id){
   const a=stroke,q=point(e);
   if(!a.button)slide(e,id);
   stroke=null;motion.clear();
+  if(!host.xhs&&live&&a.bed&&game.mode==='aim')motion.picked=true;
   if(game.mode==='tip')game.tilt=0;
   if(a.button&&Math.hypot(a.q.x-q.x,a.q.y-q.y)<19){a.button.fn();repaint()}
 }
@@ -96,4 +99,3 @@ function listen(){
   window.addEventListener('orientationchange',resetInput);
 }
 boot().catch(()=>{document.getElementById('wait').textContent='游戏启动失败，请重新打开完整离线包。'});
-

@@ -66,7 +66,7 @@ function overlay(){
   if(trial)button('退出试验',66,94,93,31,leaveTrial,'tea',14);
   let caption='',action='',glyph='';
   if(mode==='aim'){
-    caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'轻倾移动，回正停住，压腕再回挑'):'拖动找位置，向上划动下铲';
+    caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'点砂面选位置，压腕再回挑'):'点砂面选位置，向上划动下铲';
     if(!m.relax&&!p.pile.length)caption='盆里很干净，可换砂或玩解压';
     action=motion.arm?'回挑':'下铲';glyph='上';
   }else if(mode==='sift'){
@@ -77,7 +77,7 @@ function overlay(){
     const progress=1-m.dust;
     if(progress>0)box(C-85,y-5,170*progress,10,5,m.roll>.35?pink:'#95e0ae');
   }else if(mode==='tip'){
-    caption=live?'放稳一下，再向左或向右侧翻':'已对准桶口，向左或向右侧划';
+    caption=live?(host.xhs?'放稳一下，再向左或向右侧翻':'已对准，向左或向右轻翻 '+motion.tipAngle+'°'):'已对准桶口，向左或向右侧划';
     action='倒入';glyph='倒';
   }else caption=({dig:'铲起来啦！',reveal:m.hand.length?'看看铲到了什么':'筛完啦',pan:'正在对准垃圾桶',pour:'咕咚！',back:'回到猫砂盆'})[mode];
   if(swap>0)caption='正在换上'+sands[p.gear[0]];

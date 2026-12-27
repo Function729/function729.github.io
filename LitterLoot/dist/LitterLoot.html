@@ -13,7 +13,7 @@ body,canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:non
 </head>
 <body>
   <div id="safe"></div>
-  <canvas id="game" aria-label="今天铲到啥，拖动找位置，上划下铲，左右抖砂，对准桶口后侧划倒入。空格也可操作。"></canvas>
+  <canvas id="game" aria-label="今天铲到啥，点砂面选位置，上划下铲，左右抖砂，对准桶口后侧划倒入。空格也可操作。"></canvas>
   <div id="wait"><strong>今天铲到啥</strong><p>正在铺猫砂…</p><small>若长时间停留，请完整解压后再打开。</small></div>
   <script>(function(){
 'use strict';
@@ -352,21 +352,20 @@ class Motion {
   }
 }
 ;
-// Screen-relative angular input in radians. Web aiming deliberately ignores
-// translation. The shared shake and pour states still use the original inputs.
+// The pointer owns the target. The phone controls the shovel at that target.
 class WebMotion extends Motion {
   constructor(game,saved){
     super(game);
     const s=saved||{};
     this.flip=s.flip===-1?-1:1;
-    this.moveGain=[.75,1,1.32].includes(s.moveGain)?s.moveGain:1;
     this.dip=[12,16,21].includes(s.dip)?s.dip:16;
+    this.tipAngle=[12,18,36].includes(s.tipAngle)?s.tipAngle:18;
   }
-  preferences(){return {moveGain:this.moveGain,dip:this.dip,flip:this.flip}}
+  preferences(){return {tipAngle:this.tipAngle,dip:this.dip,flip:this.flip}}
   recenter(){
     super.recenter();
     this.resetStroke();
-    this.zero=null;this.pose=null;this.vector=[0,0];
+    this.zero=null;this.pose=null;this.picked=false;
   }
   resetStroke(){
     this.dipStart=0;this.downAngle=0;this.downTime=0;
@@ -374,54 +373,58 @@ class WebMotion extends Motion {
   }
   preview(o,now){this.sample(o,now,true)}
   frame(o,now){
-    if(this.game.mode!=='aim'){super.frame(o,now);return}
-    this.sample(o,now,false);
+    const mode=this.game.mode;
+    if(mode==='aim'){this.sample(o,now,false);return}
+    if(mode==='pan'||mode==='tip'){this.bucket(o,now);return}
+    super.frame(o,now);
+  }
+  bucket(o,now){
+    const game=this.game,elapsed=(now-this.last)/1000;
+    const fresh=(this.state!=='pan'&&this.state!=='tip')||elapsed>.25||this.angle!==o.angle;
+    if(fresh){this.recenter();this.angle=o.angle;game.tilt=0}
+    this.state=game.mode;this.last=now;
+    const dt=fresh?0:clamp(elapsed,0,.075);
+    // Count quiet time during the camera move, but never its rotation.
+    // A steady grip is ready to tip as soon as the bucket arrives.
+    if(game.mode==='pan'||this.settle<.08){
+      this.settle=Math.max(Math.abs(o.x),Math.abs(o.y))<.64?this.settle+dt:0;
+      return;
+    }
+    if(Math.abs(o.y)>.045)this.pos+=o.y*dt;
+    const fraction=this.pos/(this.tipAngle*Math.PI/180);
+    game.tilt=clamp(fraction,-1,1)*.62;
+    if(Math.abs(fraction)>=1)game.pour(fraction);
   }
   sample(o,now,preview){
     const mode=preview?'preview':'aim';
     const delta=(now-this.last)/1000;
     const fresh=this.state!==mode||delta>.25||this.angle!==o.angle;
     if(fresh){
+      // A completed tap already provides a new neutral reference.
+      const picked=this.picked&&mode==='aim';
       this.recenter();this.state=mode;this.started=now;this.angle=o.angle;
+      this.readyAt=now+(picked?0:190);
     }
     this.last=now;
     this.stats={x:o.x,y:o.y,rate:delta>0?Math.round(1/delta):0};
     const dt=fresh?0:clamp(delta,0,.067);
-    // Gyro interpolation also works when the browser supplies no orientation.
+    // The optional orientation reading anchors the wrist detector and preview.
     if(Math.abs(o.x)>.026)this.pitch+=o.x*dt;
     if(Math.abs(o.y)>.026)this.bank+=o.y*dt;
     if(o.pose&&o.pose!==this.pose){
       this.pose=o.pose;
       const [x,y]=o.pose;
       if(!this.zero)this.zero=[x-this.pitch,y-this.bank];
-      // Anchor to the grip, following changes across the +/-180 degree seam.
       const wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
       const pitch=wrap(x-this.zero[0]),roll=wrap(y-this.zero[1]);
       if(Math.abs(pitch-this.pitch)<.65&&Math.abs(roll-this.bank)<.65){
         this.pitch=pitch;this.bank=roll;
       }
     }
-    // Lowering the right edge (rotation about Y) moves right. Lowering
-    // the top edge (rotation about X) moves up, toward the back of the bed.
-    const degrees=Math.PI/180;
-    const speed=a=>Math.sign(a)*clamp((Math.abs(a)/degrees-3)/12,0,1)*this.moveGain;
-    const vx=speed(this.bank),vy=speed(this.pitch);
-    this.vector=[vx,vy];
-    if(preview||dt===0||now-this.started<190)return;
-    if(this.wrist(o,dt,now))return;
-    const game=this.game;
-    if(!vx&&!vy){
-      // Drop any hidden motion accumulated underneath an assisted lock.
-      this.goalX=game.x;this.goalY=game.y;return;
-    }
-    if(!game.lock){this.goalX=game.x;this.goalY=game.y}
-    this.goalX=clamp(this.goalX+vx*dt,.035,.965);
-    this.goalY=clamp(this.goalY+vy*dt,.04,.96);
-    game.move(this.goalX,this.goalY,true);
+    if(!preview&&dt>0&&now>=this.readyAt)this.wrist(o,dt,now);
   }
   wrist(o,dt,now){
-    // A fast dip freezes the cursor. Forward motion alone cannot arm a dig.
-    // Require sustained rotation in both directions, independent of aim gain.
+    // Press and lift are distinct. Neither can change the selected point.
     const rate=o.x*this.flip,side=Math.abs(o.y);
     if(!this.dipStart){
       if(rate > -1.48||-rate<side*1.2)return false;
@@ -450,7 +453,7 @@ class WebMotion extends Motion {
   }
 }
 ;
-// The preview uses the same tilt calculation as gameplay, without touching the bed.
+// Preview angular ranges without changing the selected target or game state.
 function webControls(y,line){
   const m=motion,stats=m.stats;
   const change=fn=>()=>{
@@ -458,23 +461,26 @@ function webControls(y,line){
     if(!host.remember(m.preferences()))toast('本次生效，浏览器未保存设置');
   };
   const option=(text,x,dy,width,fn,style='')=>button(text,C+x,y+dy,width,39,fn,style,15);
-  const x=C-99,cy=y+116;
-  oval(x,cy,44,44,'#fffdf2',cocoa,2);
-  box(x-37,cy-1,74,2,1,'#e3c9a8');box(x-1,cy-37,2,74,1,'#e3c9a8');
-  const v=live?m.vector:[0,0],scale=32/Math.max(1,Math.hypot(v[0],v[1]));
-  oval(x+v[0]*scale,cy+v[1]*scale,8,8,live?pink:'#d2b699',ink,2);
-  txt(live?'倾斜预览  ·  '+(stats.rate||0)+' Hz':waiting?'等待传感器数据':'体感未开启',C+49,y+86,15,teal);
-  txt('绕 Y 轴转动  ·  左右',C+49,y+116,15);
-  txt('绕 X 轴转动  ·  前后',C+49,y+143,15);
+  line(live?'动作预览  ·  '+(stats.rate||0)+' Hz':waiting?'等待传感器数据':'体感未开启',78,15,teal);
+  function meter(label,angle,limit,dy){
+    const deg=live?Math.round(Math.max(0,angle*180/Math.PI)):0;
+    txt(label,C-121,y+dy,15);
+    box(C-92,y+dy-6,139,12,6,'#e7c9a8');
+    const w=Math.min(1,deg/limit)*139;
+    if(w>0)box(C-92,y+dy-6,w,12,6,deg>=limit?teal:pink);
+    txt(deg+'° / '+limit+'°',C+100,y+dy,14,cocoa);
+  }
+  meter('压腕',-m.pitch*m.flip,m.dip,113);
+  meter('侧翻',Math.abs(m.bank),m.tipAngle,147);
   option(live||waiting?'切回手势':'开启体感',-75,198,140,toggleMotion,'hot');
   option('重新归中',75,198,140,()=>{m.clear();toast('当前握姿已设为中点')});
-  option('移动速度  ·  '+(m.moveGain===1?'标准':m.moveGain<1?'慢':'快'),0,252,290,
-    change(()=>{m.moveGain=m.moveGain===1?1.32:m.moveGain>1? .75:1}));
+  option('倾倒幅度  ·  '+m.tipAngle+'°'+(m.tipAngle===18?'（轻翻）':m.tipAngle===12?'（灵敏）':'（大幅）'),0,252,290,
+    change(()=>{m.tipAngle=m.tipAngle===18?12:m.tipAngle===12?36:18}));
   option('下铲幅度  ·  '+m.dip+'°'+(m.dip===16?'（标准）':m.dip===21?'（更稳）':'（轻巧）'),0,305,290,
     change(()=>{m.dip=m.dip===16?21:m.dip===21?12:16}));
   option('压腕方向  ·  '+(m.flip===1?'默认':'反向'),0,358,290,change(()=>{m.flip*=-1}));
-  line('手腕回正就停住，压低再回挑才下铲',405,14);
-  option('按当前握姿归中并返回',0,451,290,()=>openPanel(''),'tea');
+  line('点砂面选位置，倾倒幅度越小越灵敏',405,14);
+  option('返回游戏',0,451,290,()=>openPanel(''),'tea');
 }
 ;
 // Both rates and acceleration arrive in device coordinates. Project onto the
@@ -993,7 +999,7 @@ function overlay(){
   if(trial)button('退出试验',66,94,93,31,leaveTrial,'tea',14);
   let caption='',action='',glyph='';
   if(mode==='aim'){
-    caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'轻倾移动，回正停住，压腕再回挑'):'拖动找位置，向上划动下铲';
+    caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'点砂面选位置，压腕再回挑'):'点砂面选位置，向上划动下铲';
     if(!m.relax&&!p.pile.length)caption='盆里很干净，可换砂或玩解压';
     action=motion.arm?'回挑':'下铲';glyph='上';
   }else if(mode==='sift'){
@@ -1004,7 +1010,7 @@ function overlay(){
     const progress=1-m.dust;
     if(progress>0)box(C-85,y-5,170*progress,10,5,m.roll>.35?pink:'#95e0ae');
   }else if(mode==='tip'){
-    caption=live?'放稳一下，再向左或向右侧翻':'已对准桶口，向左或向右侧划';
+    caption=live?(host.xhs?'放稳一下，再向左或向右侧翻':'已对准，向左或向右轻翻 '+motion.tipAngle+'°'):'已对准桶口，向左或向右侧划';
     action='倒入';glyph='倒';
   }else caption=({dig:'铲起来啦！',reveal:m.hand.length?'看看铲到了什么':'筛完啦',pan:'正在对准垃圾桶',pour:'咕咚！',back:'回到猫砂盆'})[mode];
   if(swap>0)caption='正在换上'+sands[p.gear[0]];
@@ -1141,9 +1147,9 @@ function sheet(){
     }else{line('进入后可在此处快进时间',365);line('随时退出，回到自己的砂盆',400)}
   }else if(panel==='pause'){
     at(C,y+143,1);cat(p.gear[3],0,true);end();
-    line('拖动选位置，向上快划下铲',234,17,ink);
+    line('点砂面选位置，向上快划下铲',234,17,ink);
     line('左右轻划筛砂，转到桶口再侧划',267,16,ink);
-    line('体感时先压腕再回挑，轻抖后侧翻',300,16,ink);
+    line(host.xhs?'体感时先压腕再回挑，轻抖后侧翻':'体感模式下点选落点，压腕再回挑',300,16,ink);
     row('继续玩',385,()=>openPanel(''),'hot');
     row('设置',445,()=>openPanel('options'))
   }else{
@@ -1152,7 +1158,7 @@ function sheet(){
     row(sound?'音效  ·  开':'音效  ·  关',233,()=>{sound=!sound;beep(680,.055)});
     row(trial?'快进时间 / 切换试验盆':'进入试验盆',296,()=>openPanel('trial'));
     line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',362,14);
-    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.1.1'),393,14);
+    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.1.2'),393,14);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }
@@ -1250,7 +1256,7 @@ async function toggleMotion(){
     const off=await host.start(frame=>{
       if(id!==token||suspended)return;
       lastData=performance.now();
-      if(waiting){waiting=false;live=true;toast('已开启体感，轻轻转动手腕')}
+      if(waiting){waiting=false;live=true;toast(!host.xhs&&game.mode==='aim'?'点砂面选位置，再压腕回挑':'已开启体感，轻轻转动手腕')}
       if(panel==='control'){
         if(motion.preview){motion.preview(frame,lastData);return}
         const t=motion.stats;
@@ -1368,6 +1374,8 @@ function slide(e,id){
     if(now-a.start<370&&rise>43*S&&rise>Math.abs(span)*1.12){
       game.move(a.aim[0],a.aim[1],true);game.scoop();return
     }
+    // In Web motion mode, finger jitter on release must not nudge the tap.
+    if(!host.xhs&&live)return;
     if(a.bed)locate(q);
     if(now-a.start>370){
       a.start=now;a.q=q;a.aim=[game.x,game.y]
@@ -1390,6 +1398,7 @@ function up(e,id){
   const a=stroke,q=point(e);
   if(!a.button)slide(e,id);
   stroke=null;motion.clear();
+  if(!host.xhs&&live&&a.bed&&game.mode==='aim')motion.picked=true;
   if(game.mode==='tip')game.tilt=0;
   if(a.button&&Math.hypot(a.q.x-q.x,a.q.y-q.y)<19){a.button.fn();repaint()}
 }

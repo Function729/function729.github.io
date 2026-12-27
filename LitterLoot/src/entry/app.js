@@ -92,7 +92,7 @@ async function toggleMotion(){
     const off=await host.start(frame=>{
       if(id!==token||suspended)return;
       lastData=performance.now();
-      if(waiting){waiting=false;live=true;toast('已开启体感，轻轻转动手腕')}
+      if(waiting){waiting=false;live=true;toast(!host.xhs&&game.mode==='aim'?'点砂面选位置，再压腕回挑':'已开启体感，轻轻转动手腕')}
       if(panel==='control'){
         if(motion.preview){motion.preview(frame,lastData);return}
         const t=motion.stats;

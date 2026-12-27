@@ -1,8 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
 const env={};
-vm.runInNewContext(['core/game','core/motion','core/web-motion','platform/web']
-  .map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n')+
-  '\nObject.assign(this,{WebMotion,Match,fresh,screenPair})',env);
+vm.runInNewContext(['core/game','core/motion','core/web-motion'].map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n')+
+  '\nObject.assign(this,{WebMotion,Match,fresh})',env);
 function rig(){
   const p=env.fresh(0,()=>.5),g=new env.Match(p),m=new env.WebMotion(g);
   let t=0;
@@ -10,19 +9,22 @@ function rig(){
   run(15,0,0,[.5,0]);
   return {g,m,run};
 }
-test('Web tilt uses Y for left/right and X for fore/aft, neutral ignores translation',()=>{
-  const {g,run}=rig();g.p.pile=[]; // Isolate axes from intentional snap-to-target.
-  assert.equal(g.x,.43);assert.equal(g.y,.51);
-  run(16,0,0,[.5,.2]);assert.ok(g.x>.6);assert.equal(g.y,.51);
-  const pos=g.x;run(15,0,0,[.5,0]);assert.equal(g.x,pos);
-  run(16,0,0,[.3,0]);assert.ok(g.y<.36);assert.equal(g.x,pos);
-  assert.equal(env.screenPair(0,-1,90)[0],1);
-  assert.equal(env.screenPair(0,1,270)[0],1);
+test('Web tap holds through movement, small dip and intentional wrist scoop',()=>{
+  const {g,m,run}=rig();
+  g.move(.73,.27,true);
+  run(18,0,1,[.5,.3]);run(18,0,-1,[.5,0]);
+  run(3,-1.16,0);run(3,1.16,0);
+  assert.equal(g.mode,'aim');assert.equal(g.x,.74);assert.equal(g.y,.27);
+  run(8,-2,0);assert.ok(m.arm);run(5,1.6,0);
+  assert.equal(g.mode,'dig');assert.equal(g.hand[0].a.id,2);
 });
-test('Web dip requires both strokes, independent of movement speed',()=>{
-  const {g,m,run}=rig();m.moveGain=1.32;
-  run(3,-1.16,0);run(3,1.16,0);assert.equal(g.mode,'aim');
-  run(6,-1.7,0);run(6,1.7,0);assert.equal(g.mode,'aim');
-  run(8,-2,0);assert.ok(m.arm);assert.equal(g.mode,'aim');
-  run(1,1.6,0);assert.equal(g.mode,'aim');run(5,1.6,0);assert.equal(g.mode,'dig');
+test('Web tipping counts only after alignment, in either direction',()=>{
+  for(const side of [-1,1]){
+    const {g,m,run}=rig();
+    assert.equal(m.tipAngle,18);
+    g.phase('pan');run(12,0,2);g.phase('tip');run(12,0,2);
+    assert.equal(g.mode,'tip');run(6,0,0);
+    run(14,0,side);assert.equal(g.mode,'tip');
+    run(2,0,side);assert.equal(g.mode,'pour');assert.equal(g.side,side);
+  }
 });
