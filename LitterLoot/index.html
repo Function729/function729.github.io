@@ -426,6 +426,7 @@ class WebMotion extends Motion {
   }
   bucket(o,now){
     const game=this.game,elapsed=(now-this.last)/1000;
+    const {tipX=o.x,tipY=o.y}=o;
     const fresh=(this.state!=='pan'&&this.state!=='tip')||elapsed>.25||this.angle!==o.angle;
     if(fresh){this.recenter();this.angle=o.angle;game.tilt=0}
     this.state=game.mode;this.last=now;
@@ -433,10 +434,10 @@ class WebMotion extends Motion {
     // Count quiet time during the camera move, but never its rotation.
     // A steady grip is ready to tip as soon as the bucket arrives.
     if(game.mode==='pan'||this.settle<.08){
-      this.settle=Math.max(Math.abs(o.x),Math.abs(o.y))<.64?this.settle+dt:0;
+      this.settle=Math.max(Math.abs(tipX),Math.abs(tipY))<.64?this.settle+dt:0;
       return;
     }
-    if(Math.abs(o.y)>.045)this.pos+=o.y*dt;
+    if(Math.abs(tipY)>.045)this.pos+=tipY*dt;
     const fraction=this.pos/(this.tipAngle*Math.PI/180);
     game.tilt=clamp(fraction,-1,1)*.62;
     if(Math.abs(fraction)>=1)game.pour(fraction);
@@ -466,7 +467,10 @@ class WebMotion extends Motion {
     }else if(!this.zero){
       v[0]=v[2];v[1]=v[3];
     }
-    this.pitch=v[0];this.bank=v[1];
+    this.pitch=v[0];
+    if(!this.zero&&Number.isFinite(o.tipY)){
+      if(Math.abs(o.tipY)>.045)this.bank+=o.tipY*dt
+    }else this.bank=v[1];
     if(this.learn)return this.learnStroke(now);
     const a=this.axis;
     // Compare sideways excursion during this dip, not the tilt of the
@@ -756,10 +760,14 @@ const host={
     };
     const listener=e=>{
       const r=e.rotationRate,a=e.acceleration||{};
-      if(!r||!Number.isFinite(r.beta)||!Number.isFinite(r.gamma))return;
+      if(!r||!Number.isFinite(r.beta)||(!Number.isFinite(r.gamma)&&!Number.isFinite(r.alpha)))return;
       const angle=displayAngle();
-      const rate=screenPair(r.beta,r.gamma,angle);
-      const data={x:rate[0]*degrees,y:rate[1]*degrees,z:(r.alpha||0)*degrees,angle,pose:poseAngle===angle?pose:null};
+      // DeviceMotion rotationRate reports X/Y/Z as alpha/beta/gamma.
+      // Keep the existing channels for learned dig strokes and shake tuning.
+      const rate=screenPair(r.beta,r.gamma||0,angle);
+      const tip=screenPair(r.alpha||0,r.beta,angle);
+      const data={x:rate[0]*degrees,y:rate[1]*degrees,z:(r.alpha||0)*degrees,
+        tipX:tip[0]*degrees,tipY:tip[1]*degrees,angle,pose:poseAngle===angle?pose:null};
       // When orientation is unavailable, cancel translation before using gravity.
       const gravity=e.accelerationIncludingGravity;
       if(!data.pose&&gravity&&[a.x,a.y,a.z,gravity.x,gravity.y,gravity.z].every(Number.isFinite)){
@@ -1175,11 +1183,11 @@ function picture(){
     const dx=ease(t-catSeconds+1)-(1-ease(t)),side=a.x>.5?-1:1;
     const x=px(a),y=py(a),facing=side*Math.cos(pi*h.pivot);
     if(h.pit>.01)oval(x,y,29*h.pit,19*h.pit,'#6b381997');
-    at(x+side*(66-21*h.pivot)+dx*320,y-Math.sin(pi*Math.abs(dx))*57-12*h.stride,.74);
+    at(x+side*(66-21*h.pivot+9*h.sniff)+dx*320,y-Math.sin(pi*Math.abs(dx))*57-12*h.stride,.74);
     shadow(0,41,92,36);
     oval(0,10,73,51,v.kind?'#fff1d7':'#efa14b',ink,3);
     for(const s of [-1,1])oval(-facing*(57+22*h.scratch)+s*17,39+(s===1?5:-4),19,13,ivory,ink,2);
-    at(-facing*46,-29+Math.cos(t*3)*4+29*h.sniff+10*h.scratch,1.03,.1*facing);
+    at(-facing*46,-29+Math.cos(t*3)*4+(10+2.5*Math.cos(t*12.5))*h.sniff+10*h.scratch,1.03,.1*facing);
     cat(v.kind,-facing*3,h.down>.6);end();end()
   }else showScoop(game);
   end()
@@ -1699,15 +1707,20 @@ function makeCat(T,parent,tools,calico){
   function pose(t,side,walk,settle,scratch,paw=0,nose=0,work=0,glance=0){
     const breath=.043*Math.sin(t*3.8),look=Math.sin(t*1.74);
     const shift=.22*(1-settle)+breath;
-    body.position.y=shift-.13*settle-.09*work-.11*nose+.048*walk*Math.sin(18*t);
-    body.rotation.x=-.145*settle+.064*scratch+.085*work+.086*nose;
+    body.position.y=shift-.13*settle-.09*work-.045*nose+.048*walk*Math.sin(18*t);
+    body.rotation.x=-.145*settle+.064*scratch+.085*work+.038*nose;
     body.rotation.z=.057*walk*Math.sin(9*t)+.066*scratch*(paw?1:-1);
     const sniff=nose*(.5+.5*Math.cos(t*12.5));
-    head.position.y=2.226+.061*look-.087*settle-.42*work-.19*scratch-.96*nose-.115*sniff;
-    head.position.z=1.34-.23*work+.19*nose;
-    const tilt=-.78+.085*settle+.045*look+.725*work+.12*scratch+1.22*nose+.15*sniff;
+    // The covered pile can reach 0.94 scene units. Nod about the neck and
+    // keep the chin clear instead of translating the whole face into the pile.
+    head.position.z=1.34-.23*work+.13*nose+.048*sniff;
+    const freeY=2.226+.061*look-.087*settle-.42*work-.19*scratch;
+    const neck=body.rotation.x;
+    const sniffY=(2.28+.13*(1-sniff)-body.position.y+head.position.z*Math.sin(neck))/Math.cos(neck);
+    head.position.y=mix(freeY,sniffY,nose);
+    const tilt=-.78+.085*settle+.045*look+.725*work+.12*scratch+.985*nose+.112*sniff;
     const yaw=-side*(.42+.14*Math.sin(t*1.33))*(1-.90*work)*(1-nose);
-    head.rotation.set(tilt,yaw+side*.78*glance+.13*nose*Math.sin(9*t),.06*Math.sin(2.4*t),'YXZ');
+    head.rotation.set(tilt,yaw+side*.78*glance+.09*nose*Math.sin(9*t),.06*Math.sin(2.4*t),'YXZ');
     tail.rotation.y=side*(.42+.25*Math.sin(3*t))+(side<0?-.65:0);
     tail.rotation.x=.11*Math.cos(t*3.1)-.06+.46*settle-.23*work;
     const blink=Math.max(0,Math.cos(3.14*(t-.22)))**68;
@@ -2049,7 +2062,8 @@ function makeStudio(){
     // Lower the eye line just for the visit so the paws and pit remain visible.
     const focus=m.visiting?ease(m.age/1.22)*ease((catSeconds-m.age)/1.22):0;
     const spot=focus?visitTarget(m):m;
-    const lookX=xOf(spot)*.62*focus,lookZ=zOf(spot)*.61*focus;
+    const track=focus?m.visitPose.look*(xOf(spot)>0?-1:1)*.68:0;
+    const lookX=(xOf(spot)*.62+track)*focus,lookZ=zOf(spot)*.61*focus;
     const swivel=.24*focus*clamp(xOf(spot)/1.5,-1,1);
     scale=roomScale*(1+.15*focus);
     offset=Math.max(14,W*.5/scale+7.1);
@@ -2132,10 +2146,12 @@ function makeStudio(){
     // Work from the inner side of the target. Pivot the pelvis over the same
     // hole, then walk around its edge to bring the nose back over the mound.
     const start=Math.atan2(-side*Math.max(1.55,Math.abs(px)),pz*(pz<0? .44:.93));
-    const orbit=side*(-.12*ease((t-7.64)/1.46)+.99*h.look);
-    const facing=start+orbit;
+    // Stop alongside the pile so the muzzle is visible from the play camera.
+    const orbit=-side*.12*ease((t-7.64)/1.46);
+    const profile=1.12+.47*ease((-pz-1.05)/1.65);
+    const facing=mix(start+orbit,-side*profile,h.look);
     const dx=Math.sin(facing),dz=Math.cos(facing);
-    const reach=2.22-1.22*h.pivot+.28*h.stride-.25*h.sniff;
+    const reach=2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
     const arc=.57*side*h.stride;
     const x=px-dx*reach+dz*arc,z=pz-dz*reach-dx*arc;
     const departure=-side*1.65*ease((t-12.23)/.78);

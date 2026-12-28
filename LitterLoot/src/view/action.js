@@ -146,11 +146,11 @@ function picture(){
     const dx=ease(t-catSeconds+1)-(1-ease(t)),side=a.x>.5?-1:1;
     const x=px(a),y=py(a),facing=side*Math.cos(pi*h.pivot);
     if(h.pit>.01)oval(x,y,29*h.pit,19*h.pit,'#6b381997');
-    at(x+side*(66-21*h.pivot)+dx*320,y-Math.sin(pi*Math.abs(dx))*57-12*h.stride,.74);
+    at(x+side*(66-21*h.pivot+9*h.sniff)+dx*320,y-Math.sin(pi*Math.abs(dx))*57-12*h.stride,.74);
     shadow(0,41,92,36);
     oval(0,10,73,51,v.kind?'#fff1d7':'#efa14b',ink,3);
     for(const s of [-1,1])oval(-facing*(57+22*h.scratch)+s*17,39+(s===1?5:-4),19,13,ivory,ink,2);
-    at(-facing*46,-29+Math.cos(t*3)*4+29*h.sniff+10*h.scratch,1.03,.1*facing);
+    at(-facing*46,-29+Math.cos(t*3)*4+(10+2.5*Math.cos(t*12.5))*h.sniff+10*h.scratch,1.03,.1*facing);
     cat(v.kind,-facing*3,h.down>.6);end();end()
   }else showScoop(game);
   end()

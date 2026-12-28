@@ -104,15 +104,20 @@ function makeCat(T,parent,tools,calico){
   function pose(t,side,walk,settle,scratch,paw=0,nose=0,work=0,glance=0){
     const breath=.043*Math.sin(t*3.8),look=Math.sin(t*1.74);
     const shift=.22*(1-settle)+breath;
-    body.position.y=shift-.13*settle-.09*work-.11*nose+.048*walk*Math.sin(18*t);
-    body.rotation.x=-.145*settle+.064*scratch+.085*work+.086*nose;
+    body.position.y=shift-.13*settle-.09*work-.045*nose+.048*walk*Math.sin(18*t);
+    body.rotation.x=-.145*settle+.064*scratch+.085*work+.038*nose;
     body.rotation.z=.057*walk*Math.sin(9*t)+.066*scratch*(paw?1:-1);
     const sniff=nose*(.5+.5*Math.cos(t*12.5));
-    head.position.y=2.226+.061*look-.087*settle-.42*work-.19*scratch-.96*nose-.115*sniff;
-    head.position.z=1.34-.23*work+.19*nose;
-    const tilt=-.78+.085*settle+.045*look+.725*work+.12*scratch+1.22*nose+.15*sniff;
+    // The covered pile can reach 0.94 scene units. Nod about the neck and
+    // keep the chin clear instead of translating the whole face into the pile.
+    head.position.z=1.34-.23*work+.13*nose+.048*sniff;
+    const freeY=2.226+.061*look-.087*settle-.42*work-.19*scratch;
+    const neck=body.rotation.x;
+    const sniffY=(2.28+.13*(1-sniff)-body.position.y+head.position.z*Math.sin(neck))/Math.cos(neck);
+    head.position.y=mix(freeY,sniffY,nose);
+    const tilt=-.78+.085*settle+.045*look+.725*work+.12*scratch+.985*nose+.112*sniff;
     const yaw=-side*(.42+.14*Math.sin(t*1.33))*(1-.90*work)*(1-nose);
-    head.rotation.set(tilt,yaw+side*.78*glance+.13*nose*Math.sin(9*t),.06*Math.sin(2.4*t),'YXZ');
+    head.rotation.set(tilt,yaw+side*.78*glance+.09*nose*Math.sin(9*t),.06*Math.sin(2.4*t),'YXZ');
     tail.rotation.y=side*(.42+.25*Math.sin(3*t))+(side<0?-.65:0);
     tail.rotation.x=.11*Math.cos(t*3.1)-.06+.46*settle-.23*work;
     const blink=Math.max(0,Math.cos(3.14*(t-.22)))**68;

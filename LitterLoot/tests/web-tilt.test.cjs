@@ -46,3 +46,31 @@ test('Web tipping counts only after alignment, in either direction',()=>{
     run(2,0,side);assert.equal(g.mode,'pour');assert.equal(g.side,side);
   }
 });
+
+test('Browser rotationRate reports X/Y/Z in alpha/beta/gamma order for the bucket',async()=>{
+  // Feed raw browser events through the adapter. Pre-normalized {x,y} input
+  // alone cannot detect swapping the browser axes before they reach bucket().
+  const listeners={},screen={orientation:{angle:0}};
+  const window={DeviceMotionEvent:{},isSecureContext:true,
+    addEventListener:(name,fn)=>listeners[name]=fn,removeEventListener:name=>delete listeners[name]};
+  const browser={window,screen};
+  vm.runInNewContext(fs.readFileSync('src/platform/web.js','utf8')+'\nthis.adapter=host;',browser);
+  for(const angle of [0,90,180,270])for(const side of [-1,1]){
+    screen.orientation.angle=angle;
+    const {g,m}=rig();
+    let t=1000;
+    const stop=await browser.adapter.start(o=>m.frame(o,t+=20));
+    const send=(alpha,beta,gamma,n=12)=>{
+      for(let i=0;i<n;i++)listeners.devicemotion({rotationRate:{alpha,beta,gamma}});
+    };
+    const landscape=angle%180!==0;
+    g.phase('pan');send(0,0,0);g.phase('tip');
+    send(0,0,100);
+    send(landscape?0:100,landscape?100:0,0);
+    assert.equal(g.mode,'tip');assert.equal(g.tilt,0);
+    const rate=side*(angle<180?100:-100);
+    send(landscape?rate:0,landscape?0:rate,0);
+    assert.equal(g.mode,'pour');assert.equal(g.side,side);
+    stop()
+  }
+});

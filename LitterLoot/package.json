@@ -1,7 +1,7 @@
 {
   "name": "litter-loot",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "今天铲到啥 · 体感铲猫砂可行性原型",
   "scripts": {
     "build": "node scripts/build.cjs",

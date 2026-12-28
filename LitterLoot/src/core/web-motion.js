@@ -32,6 +32,7 @@ class WebMotion extends Motion {
   }
   bucket(o,now){
     const game=this.game,elapsed=(now-this.last)/1000;
+    const {tipX=o.x,tipY=o.y}=o;
     const fresh=(this.state!=='pan'&&this.state!=='tip')||elapsed>.25||this.angle!==o.angle;
     if(fresh){this.recenter();this.angle=o.angle;game.tilt=0}
     this.state=game.mode;this.last=now;
@@ -39,10 +40,10 @@ class WebMotion extends Motion {
     // Count quiet time during the camera move, but never its rotation.
     // A steady grip is ready to tip as soon as the bucket arrives.
     if(game.mode==='pan'||this.settle<.08){
-      this.settle=Math.max(Math.abs(o.x),Math.abs(o.y))<.64?this.settle+dt:0;
+      this.settle=Math.max(Math.abs(tipX),Math.abs(tipY))<.64?this.settle+dt:0;
       return;
     }
-    if(Math.abs(o.y)>.045)this.pos+=o.y*dt;
+    if(Math.abs(tipY)>.045)this.pos+=tipY*dt;
     const fraction=this.pos/(this.tipAngle*Math.PI/180);
     game.tilt=clamp(fraction,-1,1)*.62;
     if(Math.abs(fraction)>=1)game.pour(fraction);
@@ -72,7 +73,10 @@ class WebMotion extends Motion {
     }else if(!this.zero){
       v[0]=v[2];v[1]=v[3];
     }
-    this.pitch=v[0];this.bank=v[1];
+    this.pitch=v[0];
+    if(!this.zero&&Number.isFinite(o.tipY)){
+      if(Math.abs(o.tipY)>.045)this.bank+=o.tipY*dt
+    }else this.bank=v[1];
     if(this.learn)return this.learnStroke(now);
     const a=this.axis;
     // Compare sideways excursion during this dip, not the tilt of the

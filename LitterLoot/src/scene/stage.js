@@ -39,7 +39,8 @@ function makeStudio(){
     // Lower the eye line just for the visit so the paws and pit remain visible.
     const focus=m.visiting?ease(m.age/1.22)*ease((catSeconds-m.age)/1.22):0;
     const spot=focus?visitTarget(m):m;
-    const lookX=xOf(spot)*.62*focus,lookZ=zOf(spot)*.61*focus;
+    const track=focus?m.visitPose.look*(xOf(spot)>0?-1:1)*.68:0;
+    const lookX=(xOf(spot)*.62+track)*focus,lookZ=zOf(spot)*.61*focus;
     const swivel=.24*focus*clamp(xOf(spot)/1.5,-1,1);
     scale=roomScale*(1+.15*focus);
     offset=Math.max(14,W*.5/scale+7.1);
@@ -122,10 +123,12 @@ function makeStudio(){
     // Work from the inner side of the target. Pivot the pelvis over the same
     // hole, then walk around its edge to bring the nose back over the mound.
     const start=Math.atan2(-side*Math.max(1.55,Math.abs(px)),pz*(pz<0?.44:.93));
-    const orbit=side*(-.12*ease((t-7.64)/1.46)+.99*h.look);
-    const facing=start+orbit;
+    // Stop alongside the pile so the muzzle is visible from the play camera.
+    const orbit=-side*.12*ease((t-7.64)/1.46);
+    const profile=1.12+.47*ease((-pz-1.05)/1.65);
+    const facing=mix(start+orbit,-side*profile,h.look);
     const dx=Math.sin(facing),dz=Math.cos(facing);
-    const reach=2.22-1.22*h.pivot+.28*h.stride-.25*h.sniff;
+    const reach=2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
     const arc=.57*side*h.stride;
     const x=px-dx*reach+dz*arc,z=pz-dz*reach-dx*arc;
     const departure=-side*1.65*ease((t-12.23)/.78);

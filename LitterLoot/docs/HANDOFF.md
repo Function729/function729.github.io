@@ -1,4 +1,10 @@
-# 交接 · 网页 0.2.3 / 小工具 0.1.0
+# 交接 · 网页 0.2.4 / 小工具 0.1.0
+
+## 网页 0.2.4 倾倒轴与闻砂
+
+- src/platform/web.js 将 DeviceMotionEvent.rotationRate 中的 alpha、beta 按屏幕方向转成单独的 tipX、tipY。src/core/web-motion.js 的 bucket 只积累 tipY，保留转场保护、静稳时间和 12°、18°、36° 三档。调校页没有姿态数据时用同一侧翻通道。原下铲学习通道、抖砂输入及旧存档编号都保留，后续若统一轴定义要一起考虑迁移和体感复测。参见 [W3C 旋转速率定义](https://www.w3.org/TR/orientation-event/#devicemotioneventrotationrate)。
+- src/scene/stage.js 让猫绕到砂堆侧面，在靠近后沿时沿盆壁站立。src/scene/cat.js 的头部位置补偿了身体俯仰和呼吸，用两下轻点代替整颗头下沉。2D 兼容画面同步缩短了低头距离。
+- [猫咪模型交接清单](CAT-MODEL.md) 是下一阶段的建议。本版没有外部猫模型，也未加入 GLB 加载器。以下内容为版本历史。
 
 ## 网页 0.2.3 GitHub Pages 慢网启动
 

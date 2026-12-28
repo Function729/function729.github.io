@@ -77,23 +77,27 @@ async function sensorFlow(browser,kind){
  const page=await open(browser,kind==='gyro'?'dist/web/index.html':'dist/xhs/index.html',kind);
  if(kind==='gyro')await page.mouse.click(332,80);
  if(kind==='xhs')await shot(page,'capsule');
- const pulse=async (n,x=0,y=0,ay=0)=>page.evaluate(async({n,x,y,ay})=>{
+ let tipping=false;
+ const pulse=async (n,x=0,y=0,ay=0)=>page.evaluate(async({n,x,y,ay,tipping})=>{
    for(let i=0;i<n;i++){
      if(window.listeners){for(const send of window.listeners)send({x,y,z:0})}
      else{
        const e=new Event('devicemotion');
-       Object.assign(e,{rotationRate:{beta:x*180/Math.PI,gamma:y*180/Math.PI},acceleration:{x:0,y:ay,z:0}});
+       const deg=180/Math.PI;
+       const rotationRate=tipping?{alpha:x*deg,beta:y*deg,gamma:0}:{alpha:0,beta:x*deg,gamma:y*deg};
+       Object.assign(e,{rotationRate,acceleration:{x:0,y:ay,z:0}});
        window.dispatchEvent(e)
      }
      await new Promise(resolve=>setTimeout(resolve,58))
    }
- },{n,x,y,ay});
+ },{n,x,y,ay,tipping});
  await pulse(6);
  if(kind==='gyro'){await pulse(3,-.86,0,2);await pulse(3,.86);assert.ok((await read(page)).first)}
  await pulse(3,kind==='gyro'?-2.1:-1.45,0,2);await pulse(3,1.65);await pulse(12);
  const state=()=>kind==='gyro'?read(page):page.evaluate(()=>window.saved.at(-1));
  assert.equal((await state()).first,false,'no scoop '+kind);
  for(let i=0;i<(kind==='gyro'?10:6);i++)await pulse(3,0,i%2?1.52:-1.52);
+ tipping=true;
  await pulse(26,0,1.9);assert.equal((await state()).clean,0);
  await pulse(5);await pulse(9,0,1.95);await pulse(18);
  assert.equal((await state()).count[0],1,kind+' count');assert.equal((await state()).coins,3);

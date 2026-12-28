@@ -46,10 +46,14 @@ const host={
     };
     const listener=e=>{
       const r=e.rotationRate,a=e.acceleration||{};
-      if(!r||!Number.isFinite(r.beta)||!Number.isFinite(r.gamma))return;
+      if(!r||!Number.isFinite(r.beta)||(!Number.isFinite(r.gamma)&&!Number.isFinite(r.alpha)))return;
       const angle=displayAngle();
-      const rate=screenPair(r.beta,r.gamma,angle);
-      const data={x:rate[0]*degrees,y:rate[1]*degrees,z:(r.alpha||0)*degrees,angle,pose:poseAngle===angle?pose:null};
+      // DeviceMotion rotationRate reports X/Y/Z as alpha/beta/gamma.
+      // Keep the existing channels for learned dig strokes and shake tuning.
+      const rate=screenPair(r.beta,r.gamma||0,angle);
+      const tip=screenPair(r.alpha||0,r.beta,angle);
+      const data={x:rate[0]*degrees,y:rate[1]*degrees,z:(r.alpha||0)*degrees,
+        tipX:tip[0]*degrees,tipY:tip[1]*degrees,angle,pose:poseAngle===angle?pose:null};
       // When orientation is unavailable, cancel translation before using gravity.
       const gravity=e.accelerationIncludingGravity;
       if(!data.pose&&gravity&&[a.x,a.y,a.z,gravity.x,gravity.y,gravity.z].every(Number.isFinite)){

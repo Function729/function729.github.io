@@ -1,5 +1,20 @@
 # 今天铲到啥 · 玩法验证记录
 
+## 3D 网页 0.2.4 基础检查
+
+2026-12-28，Windows Chrome 150.0.7871.125，Pixel 7 触屏模拟。浏览器虚拟陀螺仪依次输入三个物理轴的 1 弧度每秒，rotationRate 的 alpha、beta、gamma 分别读到 57.3 度每秒。与 [W3C 的旋转速率定义](https://www.w3.org/TR/orientation-event/#devicemotioneventrotationrate) 和 [Chromium 的设备运动实现](https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/modules/device_orientation/device_motion_event_pump.cc) 一致。
+
+- 用手势按钮下铲和抖砂，等对准桶口后依次绕 X、Z、Y 轴各转动约 0.45 秒，每次间隔静止。旧版 0.2.3 在 Z 轴旋转后已计入 1 团。0.2.4 在 X、Z 轴后保持 0 团，只在 Y 轴侧翻后计入 1 团。两版对比使用 ?lite=1，共用网页体感代码。
+- node --test tests/rules.test.cjs tests/web-tilt.test.cjs 共 24 项通过。新增测试经浏览器适配层输入原始事件，覆盖四个屏幕朝向和两侧倾倒。
+- 3D 来访取固定时间点，检查普通砂和水晶砂、盆中与边缘的闻砂姿态。[修改前](../release-assets/sniff-before24.png) · [修改后](../release-assets/sniff24.png) · [三花](../release-assets/sniff-calico24.png)
+- shared 预检为 REVIEW，沿用 0.2.3 的本机存储、画布、启动提示和 Three.js 加载器检查项。未做 Android 真机测试，未改小红书试包，未上传。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| index.html 或 dist/LitterLoot.html | e009ba811bc8b3d67584e49bb6f1df549b95c09121f3979c16cfc5278be72e45 |
+| LitterLoot-web.zip | 120a9cf9170e1cb285afc1358f1e6a012da6d7a5b990332296c2a9f47fc9a193 |
+| LitterLoot-xhs.zip | 4932f203cc0fe74a3699883804f9a3f25b2d9cf989725948e1ddfe006b660b67 |
+
 ## 网页 0.2.3 慢网启动验证
 
 2026-12-28，Windows Chrome 150.0.7871.125，Pixel 7 触屏模拟，412 × 839。以下为浏览器模拟和本机网络记录。未连接用户的 Android 真机，未部署 0.2.3。
