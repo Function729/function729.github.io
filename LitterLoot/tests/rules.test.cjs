@@ -1,9 +1,9 @@
 const test=require('node:test'), assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const env={setTimeout,clearTimeout};
-vm.runInNewContext(['game','motion','storage'].map(k=>fs.readFileSync('src/core/'+k+'.js','utf8')).join('\n')+
-'\nObject.assign(this,{Motion,Match,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook})',env);
-const {Motion,Match,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook}=env;
+vm.runInNewContext(['game','web-match','motion','storage'].map(k=>fs.readFileSync('src/core/'+k+'.js','utf8')).join('\n')+
+'\nObject.assign(this,{Motion,Match,WebMatch,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook})',env);
+const {Motion,Match,WebMatch,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook}=env;
 const N=1000000000,rand=()=>.5;
 const freshMatch=()=>new Match(fresh(N,rand),rand);
 const ticks=(m,n)=>{for(let i=0;i<Math.round(60*n);i++)m.step(1/60)};
@@ -121,4 +121,64 @@ test('unpaired forward movement is eventually applied, push plus wrist keeps the
  const a=rig();a.s.travel=true;a.send(4,0,0,0,2);assert.equal(a.m.y,.51);a.send(12,0,0,0,0);assert.ok(a.m.y<.41);
  const b=rig();b.s.travel=true;b.send(4,0,0,0,2);b.send(2,-.86,0,0,0);b.send(2,.8,0,0,0);
  assert.equal(b.m.mode,'dig');assert.equal(b.m.y,.51)
+});
+test('web gradual button dig and sustained sifting for both tools and litters',()=>{
+ for(const [sand,tool,needed] of [[0,0,7],[0,1,10],[1,0,9],[1,1,13]]){
+   const p=preset(N,'triple');p.gear=[sand,tool,0,0];
+   const m=new WebMatch(p,rand);
+   m.scoop(1.04);ticks(m,.58);assert.equal(m.mode,'dig');assert.ok(!m.shake(.98,1));
+   ticks(m,.50);assert.equal(m.mode,'sift');
+   for(let i=1;i<needed;i++){shake(m,.98);assert.equal(m.mode,'sift')}
+   shake(m,.98);assert.equal(m.mode,'reveal');tip(m);assert.equal(p.clean,tool?3:1)
+ }
+});
+test('web adoption, visit reload, full bed and test call isolation',()=>{
+ const p=fresh(N,rand),m=new WebMatch(p,()=>.21);
+ m.equip(3,1,N);assert.equal(p.owned[3],false);
+ const due=p.next;m.summon(N);assert.equal(m.visitor.kind,0);assert.equal(p.pile.length,4);
+ assert.ok(!m.scoop()&&!m.summon(N));assert.equal(p.next,due);
+ const copy=unpack(JSON.stringify(p)),reopened=new WebMatch(copy,()=>.13);
+ reopened.arrive(N+3000,true);assert.equal(reopened.age,3);assert.equal(reopened.concealed,4);
+ ticks(reopened,10.95);assert.equal(reopened.mode,'aim');assert.equal(copy.pile.length,4);
+ copy.seen[0]=copy.seen[1]=true;reopened.discovered();assert.equal(copy.owned[3],false);
+ reopened.equip(3,1,N);assert.ok(copy.owned[3]);assert.equal(copy.coins,0);
+ reopened.summon(N+10000);assert.equal(reopened.visitor.kind,1);assert.equal(copy.pile.length,5);
+ reopened.finishCat();reopened.summon(N+11000);assert.equal(reopened.visitor.id,0);
+ reopened.finishCat();assert.equal(copy.pile.length,5);assert.equal(copy.next,0);
+ assert.equal(new WebMatch(copy,rand,null,true).summon(N),false)
+});
+test('web opening can show an existing drop without adding an extra one',()=>{
+ const p=fresh(N,rand),m=new WebMatch(p,()=>.2);
+ m.arrive(N+1000,true);assert.ok(m.visiting);assert.equal(p.pile.length,3);
+ m.finishCat();m.arrive(N+12000,true);assert.ok(!m.visiting);
+ m.arrive(p.next);assert.ok(m.visiting);assert.equal(p.pile.length,4);
+ m.arrive(p.last+14000);assert.equal(m.mode,'aim');assert.equal(p.pile.length,4);
+ const other=new WebMatch(fresh(N,rand),()=>.8);
+ other.arrive(N+1000,true);assert.ok(!other.visiting)
+});
+test('web scores each item against its own type, only once on deposit',()=>{
+ const p=preset(N,'triple');p.best=[40,0,0,71];
+ p.pile.forEach((a,i)=>a.mm=[51,79,62][i]);
+ const m=new WebMatch(p,rand);lift(m);sift(m);
+ assert.deepEqual(p.best,[40,0,0,71]);
+ tip(m);assert.equal(m.results.length,3);
+ assert.deepEqual(Array.from(m.results,r=>r.record),['未破纪录','刷新纪录','未破纪录']);
+ assert.deepEqual(Array.from(m.results,r=>r.first),[true,false,true]);
+ assert.deepEqual(Array.from(unpack(JSON.stringify(p)).best),[79,0,0,71]);
+ assert.equal(p.coins,32)
+});
+test('web sizes persist after a lost clump, relax never sets records',()=>{
+ const p=fresh(N,rand),m=new WebMatch(p,()=>.34);
+ lift(m);const size=m.hand[0].a.mm;
+ for(let j=0;j<5;j++)shake(m);
+ shake(m,3);sift(m);ticks(m,1);
+ assert.ok(!p.best);assert.equal(p.seen[0],true);
+ const retry=new WebMatch(unpack(JSON.stringify(p)),()=>.88);
+ lift(retry);sift(retry);tip(retry);
+ assert.equal(retry.results[0].mm,size);assert.ok(!retry.results[0].first);
+ assert.equal(retry.results[0].record,'首次记录');
+ const copy=unpack(JSON.stringify(p)),before=JSON.stringify(copy);
+ const relax=new WebMatch(copy,rand,null,true);
+ lift(relax);sift(relax);tip(relax);
+ assert.equal(relax.results[0].record,'不计纪录');assert.equal(JSON.stringify(copy),before)
 });

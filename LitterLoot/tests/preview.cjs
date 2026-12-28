@@ -13,14 +13,14 @@ const path=require('node:path'),{pathToFileURL}=require('node:url');
    const shot=async label=>page.screenshot({path:path.join(process.env.SHOTS||'release-assets',label+'.png')});
    await shot('play'+w);
    if(w===390){
-     await page.keyboard.press('Space');await page.waitForTimeout(700);await shot('sift');
-     for(let i=0;i<4;i++){await page.keyboard.press('Space');await page.waitForTimeout(195)}
+     await page.keyboard.press('Space');await page.waitForTimeout(1250);await shot('sift');
+     for(let i=0;i<7;i++){await page.keyboard.press('Space');await page.waitForTimeout(195)}
      await shot('seen');await page.waitForTimeout(1470);await shot('tip');
      await page.keyboard.press('Space');await page.waitForTimeout(1860);
+     await shot('win');await page.keyboard.press('Space');await page.waitForTimeout(710);
      await page.mouse.click(52,805);await shot('book')
    }
    await page.close();
   }
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})
-

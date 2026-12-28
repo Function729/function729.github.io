@@ -35,9 +35,11 @@ function tickArt(dt){
 }
 function drawBed(m){
   const p=m.p,blue=p.gear[0],alt=p.gear[2];
-  const bob=Math.sin(clock*2)*2;
-  at(0,-188+bob,1.05);cat(p.gear[3],(m.x-.5)*8,clock%4.5>4.33);end();
-  tray(blue,alt);paws(p.gear[3]);
+  if(host.xhs){
+    at(0,-188+Math.sin(clock*2)*2,1.05);cat(p.gear[3],(m.x-.5)*8,clock%4.5>4.33);end();
+  }
+  tray(blue,alt);
+  if(host.xhs)paws(p.gear[3]);
   if(swap>0){
     g.save();g.clip(new Path2D(well));
     if(swap>.55){
@@ -48,7 +50,7 @@ function drawBed(m){
     end()
   }
   for(const a of p.pile){
-    if(m.hand.some(h=>h.a.id===a.id)||spills.some(f=>f.a.id===a.id))continue;
+    if(a.id===m.concealed||m.hand.some(h=>h.a.id===a.id)||spills.some(f=>f.a.id===a.id))continue;
     mound(px(a),py(a),blue,m.mode==='aim'&&m.near(.115)[0]===a)
   }
   if(m.mode==='aim'&&swap<=0){
@@ -73,8 +75,8 @@ function drawBed(m){
 function showScoop(m){
   const mode=m.mode,t=m.age,ready=mode==='aim',dig=mode==='dig',p=m.p;
   let x=px(m)+44,y=py(m)+64+Math.sin(clock*3)*3,angle=-.565,k=.86;
-  const lift=ready?0:dig?ease((t-.18)/.32):mode==='back'?1-ease(t/.55):1;
-  const press=dig?ease(t/.18):ready&&motion.arm?.58:0;
+  const lift=ready?0:dig?ease((m.digProgress-.46)/.54):mode==='back'?1-ease(t/.55):1;
+  const press=dig?ease(m.digProgress/.43):ready&&motion.arm?.58:0;
   if(press){x-=39*press;y-=58*press;k-=.14*press}
   const travel=m.turn,release=mode==='pour'?ease(t/.45):0,w=m.wobble;
   x=mix(x,w*23,lift);y=mix(y,-10-71*travel+Math.abs(w)*-5+Math.sin(clock*3)*2,lift);
@@ -84,12 +86,13 @@ function showScoop(m){
   if(swap){x+=ease(Math.min(1.12-swap,swap)*5)*164;y+=ease(Math.min(1.12-swap,swap)*5)*171}
   pose={x,y,a:angle,k};
   shadow(x+4,y+12+lift*64,k*53,k*29);
-  at(x,y,k,angle);g.transform(Math.cos(flip),-.17*Math.sin(flip),0,1,0,0);
+  const steep=dig&&!host.xhs?ease(m.digProgress/.32)*(1-ease((m.digProgress-.32)/.29)):0;
+  at(x,y,k,angle);g.transform(Math.cos(flip),-.17*Math.sin(flip),0,1-.60*steep,0,0);
   shovel(p.gear[1]);
   if(dig&&press>.25)grains(50,0,-36,53,14,p.gear[0],28,1);
-  const visible=!ready&&(!dig||t>.18)&&!m.released&&mode!=='back';
+  const visible=!ready&&(!dig||m.digProgress>.37)&&!m.released&&mode!=='back';
   if(visible){
-    const f=m.dust;
+    const f=m.dust*(dig?ease((m.digProgress-.37)/.26):1);
     if(f>.03){
       oval(0,-6,51*Math.sqrt(f),33*Math.sqrt(f),p.gear[0]?'#b7ddf0':'#f2cd96');
       grains(Math.round(108*f),0,-6,51*Math.sqrt(f),33*Math.sqrt(f),p.gear[0],71,.85)
@@ -137,5 +140,18 @@ function picture(){
   const shift=game.turn*D;
   if(game.turn<.998){at(-shift,0);room();drawBed(game);end()}
   if(game.turn>.002){at(D-shift,0);bin();end()}
-  showScoop(game);end()
+  if(game.visiting){
+    const t=game.age,v=game.visitor;
+    const h=game.visitPose,a=game.p.pile.find(a=>a.id===v.id)||{x:.4,y:.5};
+    const dx=ease(t-catSeconds+1)-(1-ease(t)),side=a.x>.5?-1:1;
+    const x=px(a),y=py(a),facing=side*Math.cos(pi*h.pivot);
+    if(h.pit>.01)oval(x,y,29*h.pit,19*h.pit,'#6b381997');
+    at(x+side*(66-21*h.pivot)+dx*320,y-Math.sin(pi*Math.abs(dx))*57-12*h.stride,.74);
+    shadow(0,41,92,36);
+    oval(0,10,73,51,v.kind?'#fff1d7':'#efa14b',ink,3);
+    for(const s of [-1,1])oval(-facing*(57+22*h.scratch)+s*17,39+(s===1?5:-4),19,13,ivory,ink,2);
+    at(-facing*46,-29+Math.cos(t*3)*4+29*h.sniff+10*h.scratch,1.03,.1*facing);
+    cat(v.kind,-facing*3,h.down>.6);end();end()
+  }else showScoop(game);
+  end()
 }

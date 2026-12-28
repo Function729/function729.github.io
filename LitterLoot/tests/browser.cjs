@@ -6,7 +6,7 @@ const file=name=>pathToFileURL(path.resolve(name)).href;
 const wait=t=>new Promise(r=>setTimeout(r,t));
 const errors=[];
 async function open(browser,name,kind='normal',w=390,h=844){
- const page=await browser.newPage({viewport:{width:w,height:h},offline:!name.startsWith('http'),hasTouch:kind==='touch',isMobile:kind==='touch'});
+ const page=await browser.newPage({viewport:{width:w,height:h},offline:!name.startsWith('http'),hasTouch:['touch','deny','gyro'].includes(kind),isMobile:kind==='touch'});
  page.on('pageerror',e=>errors.push(String(e)));
  page.on('request',req=>{if(!req.url().startsWith('file:')&&!req.url().startsWith('http://127.0.0.1:'))errors.push('external request')});
  await page.addInitScript(kind=>{
@@ -39,11 +39,11 @@ async function drag(page,x,y,x2,y2,n,ms){
 async function mouseFlow(browser){
  const page=await open(browser,'dist/LitterLoot.html','deny');
  const click=(x,y)=>page.mouse.click(x,y);
- await click(330,71);await wait(100);
- await drag(page,105,465,170,422,13,35);
- await drag(page,177,422,181,345,4,22);await wait(670);
+ await click(330,80);await wait(100);
+ await drag(page,105,465,173,346,13,35);
+ await drag(page,173,346,181,269,4,22);await wait(670);
  assert.equal((await read(page)).first,false);
- for(let i=0;i<5;i++){
+ for(let i=0;i<8;i++){
    await drag(page,i%2?267:123,399,i%2?123:267,402,8,21);
    if((await read(page)).seen[0])break
  }
@@ -53,26 +53,29 @@ async function mouseFlow(browser){
  for(let i=0;i<4;i++){await page.keyboard.press('Space');await wait(148)}
  await wait(1500);await drag(page,185,305,290,300,4,14);await wait(1800);
  const p=await read(page);assert.equal(p.coins,3);assert.equal(p.clean,1);assert.equal(p.pile.length,2);
- await page.reload();await wait(520);assert.equal((await read(page)).count[0],1);
+ await page.keyboard.press('Space');await wait(780);
+ await page.reload();await wait(680);assert.equal((await read(page)).count[0],1);
+ if((await read(page)).visit){await click(195,696);await wait(120)}
+ const reloaded=await read(page);
  await click(45,807);await click(116,385);await shot(page,'detail');await click(336,207);
  await click(124,805);await click(156,270);await shot(page,'gear');await click(335,209);
- await click(266,802);await wait(50);
- for(let i=0;i<2;i++){await click(195,736);await wait(685);
-   for(let j=0;j<5;j++){await click(195,736);await wait(160)}
-   await wait(1450);await click(195,736);await wait(1800)
+ await click(330,796);await click(195,495);await wait(50);
+ for(let i=0;i<2;i++){await click(195,696);await wait(1200);
+   for(let j=0;j<7;j++){await click(195,696);await wait(160)}
+   await wait(1450);await click(195,696);await wait(1250);await click(195,608);await wait(700)
  }
- await click(266,802);assert.deepEqual(await read(page),p);
- await click(342,808);await click(195,471);await click(195,329);await wait(120);
- await click(195,733);await wait(670);
- for(let i=0;i<6;i++){await click(195,735);await wait(146)}
- await shot(page,'triple');await wait(1450);await click(195,736);await wait(1780);
- await click(66,98);assert.deepEqual(await read(page),p);
+ await click(58,80);assert.deepEqual(await read(page),reloaded);
+ await click(342,808);await click(195,438);await click(195,329);await wait(120);
+ await click(195,696);await wait(1200);
+ for(let i=0;i<10;i++){await click(195,696);await wait(146)}
+ await shot(page,'triple');await wait(1450);await click(195,696);await wait(1250);await click(195,608);await wait(700);
+ await click(66,80);assert.deepEqual(await read(page),reloaded);
  console.log('PASS mouse aim, forward stroke, shake, pause, side pour, denied, reload, relax and trial isolation');
  await page.close()
 }
 async function sensorFlow(browser,kind){
  const page=await open(browser,kind==='gyro'?'dist/web/index.html':'dist/xhs/index.html',kind);
- if(kind==='gyro')await page.mouse.click(332,72);
+ if(kind==='gyro')await page.mouse.click(332,80);
  if(kind==='xhs')await shot(page,'capsule');
  const pulse=async (n,x=0,y=0,ay=0)=>page.evaluate(async({n,x,y,ay})=>{
    for(let i=0;i<n;i++){
@@ -90,7 +93,7 @@ async function sensorFlow(browser,kind){
  await pulse(3,kind==='gyro'?-2.1:-1.45,0,2);await pulse(3,1.65);await pulse(12);
  const state=()=>kind==='gyro'?read(page):page.evaluate(()=>window.saved.at(-1));
  assert.equal((await state()).first,false,'no scoop '+kind);
- for(let i=0;i<6;i++)await pulse(3,0,i%2?1.52:-1.52);
+ for(let i=0;i<(kind==='gyro'?10:6);i++)await pulse(3,0,i%2?1.52:-1.52);
  await pulse(26,0,1.9);assert.equal((await state()).clean,0);
  await pulse(5);await pulse(9,0,1.95);await pulse(18);
  assert.equal((await state()).count[0],1,kind+' count');assert.equal((await state()).coins,3);
@@ -104,9 +107,9 @@ async function sensorFlow(browser,kind){
 }
 async function touchFlow(browser){
  const p=await open(browser,'index.html','touch');
- const tap=()=>p.touchscreen.tap(194,735);
- await tap();await wait(705);
- for(let i=0;i<4;i++){await tap();await wait(175)}
+ const tap=()=>p.touchscreen.tap(194,696);
+ await tap();await wait(1200);
+ for(let i=0;i<7;i++){await tap();await wait(175)}
  await wait(1580);await tap();await wait(810);
  assert.equal((await read(p)).coins,3);await p.close();
  console.log('PASS touchscreen tap-only and root file startup')
@@ -125,7 +128,7 @@ async function fallback(browser){
 async function screens(browser){
  for(const link of ['dist/web/index.html','dist/xhs/index.html','index.html','dist/LitterLoot.html',process.env.SERVE_URL,process.env.EXTRACTED,process.env.EXTRACTED_XHS].filter(Boolean)){
    const page=await open(browser,link,'normal',320,568);
-   await page.mouse.click(160,487);await wait(120);
+   await page.mouse.click(160,link.includes('xhs')?487:446);await wait(120);
    if(!link.includes('xhs'))assert.equal((await read(page)).first,false);
    await page.setViewportSize({width:980,height:491});await wait(780);
    await page.keyboard.press('Escape');await wait(95);await page.keyboard.press('Escape');

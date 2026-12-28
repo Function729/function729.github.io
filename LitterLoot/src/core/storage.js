@@ -24,6 +24,9 @@ function combine(old,session){
     if(session.gear[i]&&i>0)old.gear[i]=1;
   }
   old.first=old.first&&session.first;
+  if(Array.isArray(session.best)){
+    old.best=old.count.map((_,i)=>Math.max(Number(old.best&&old.best[i])||0,session.best[i]||0))
+  }
   if(old.clean>=3)old.owned[2]=true;
   if(old.seen.filter(Boolean).length>=2)old.owned[3]=true;
   return old;
@@ -57,4 +60,3 @@ class Notebook{
     this.busy=false;if(this.pending)this.flush();
   }
 }
-

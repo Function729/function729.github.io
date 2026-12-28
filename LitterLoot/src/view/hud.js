@@ -24,12 +24,14 @@ function icon(label,x,y,k=1){
     case '手机':at(0,0,1,-.28);box(-7,-12,14,24,3,'#9bddd1',ink,2);box(-3,7,6,2,1,ink);end();
       path('M-13 -6 q-3 5 0 9 M13 -3 q3 4 0 8',null,ink,2);break;
     case '关闭':path('M-7 -7 L7 7 M7 -7 L-7 7',null,ink,3);break;
+    case '跳':path('M-9 -10 L5 0 -9 10 Z M10 -10 V10',null,ivory,3.5);break;
     case '上':path('M0 11 V-11 M-9 -2 L0 -11 9 -2',null,ivory,3.8);break;
     case '抖':path('M-14 0 H14 M-8 -7 L-15 0 -8 7 M8 -7 L15 0 8 7',null,ivory,3);break;
     case '倒':path('M-11 5 Q-11 -10 13 -4 M6 -12 L13 -4 6 4',null,ivory,3.5);break;
   }end()
 }
 function badge(x,y,w,h,fill=ivory,r=h/2,stroke=ink,depth=3){
+  if(!host.xhs)return creamPlate(x,y,w,h,r,fill,depth);
   if(depth)box(x-w/2,y-h/2+depth,w,h,r,'#ae683e',stroke,2.35);
   box(x-w/2,y-h/2,w,h,r,fill,stroke,2.35)
 }
@@ -66,7 +68,7 @@ function overlay(){
   if(trial)button('退出试验',66,94,93,31,leaveTrial,'tea',14);
   let caption='',action='',glyph='';
   if(mode==='aim'){
-    caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'点砂面选位置，压腕再回挑'):'点砂面选位置，向上划动下铲';
+    caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'点选砂面，压低手机上沿再回挑'):'点砂面选位置，向上划动下铲';
     if(!m.relax&&!p.pile.length)caption='盆里很干净，可换砂或玩解压';
     action=motion.arm?'回挑':'下铲';glyph='上';
   }else if(mode==='sift'){

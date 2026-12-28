@@ -1,6 +1,11 @@
 
 function point(e){return {x:(e.clientX-shiftX)/U,y:(e.clientY-shiftY)/U}}
 function locate(q){
+  if(!host.xhs&&hasStudio()){
+    const pos=studio.toPoint(q);
+    if(pos)game.move(pos.x,pos.y,true);
+    return
+  }
   const y=((q.y-B)/S+99)/203;
   game.move(.5+(q.x-C)/S/(252+y*44),y,true)
 }
@@ -15,7 +20,8 @@ function down(e,id){
   if(button)return;
   if(game.mode==='aim'){
     const v=(q.y-B)/S,u=(q.x-C)/S;
-    stroke.bed=Math.abs(u)<167&&v>=-126&&v<=122;
+    const pick=!host.xhs&&hasStudio()?studio.toPoint(q):null;
+    stroke.bed=pick?pick.inside:Math.abs(u)<167&&v>=-126&&v<=122;
     if(stroke.bed)locate(q);
     stroke.aim=[game.x,game.y]
   }
@@ -82,6 +88,10 @@ function listen(){
   window.addEventListener('keydown',e=>{
     if(e.repeat||suspended)return;
     unlockAudio();
+    if(!host.xhs&&panel==='win'){
+      if(['Escape','p','Enter',' '].includes(e.key)){e.preventDefault();closeWin();repaint()}
+      return
+    }
     if(e.key==='Escape'||e.key==='p')openPanel(panel?'':'pause');
     else if(!panel){
       if(e.key===' '){e.preventDefault();primary()}

@@ -32,19 +32,31 @@ const host={
     const displayAngle=()=>screen.orientation&&Number.isFinite(screen.orientation.angle)
       ?screen.orientation.angle:(window.orientation||0);
     let pose=null,poseAngle=null;
-    // An optional absolute reference. A browser that withholds orientation
-    // can still drive the same axes through rotationRate.
+    // Project the gravity direction, not Euler angles, when the display rotates.
+    // The top edge elevation is invariant under a turn about the phone's long axis.
+    function elevation(x,y,z,angle){
+      const [right,up]=screenPair(x,y,angle);
+      return [Math.atan2(up,Math.hypot(right,z)),Math.atan2(-right,z)];
+    }
     const orient=e=>{
       if(!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return;
       poseAngle=displayAngle();
-      pose=screenPair(e.beta*degrees,e.gamma*degrees,poseAngle);
+      const b=e.beta*degrees,c=e.gamma*degrees;
+      pose=elevation(-Math.cos(b)*Math.sin(c),Math.sin(b),Math.cos(b)*Math.cos(c),poseAngle);
     };
     const listener=e=>{
       const r=e.rotationRate,a=e.acceleration||{};
       if(!r||!Number.isFinite(r.beta)||!Number.isFinite(r.gamma))return;
       const angle=displayAngle();
       const rate=screenPair(r.beta,r.gamma,angle);
-      const data={x:rate[0]*degrees,y:rate[1]*degrees,angle,pose:poseAngle===angle?pose:null};
+      const data={x:rate[0]*degrees,y:rate[1]*degrees,z:(r.alpha||0)*degrees,angle,pose:poseAngle===angle?pose:null};
+      // When orientation is unavailable, cancel translation before using gravity.
+      const gravity=e.accelerationIncludingGravity;
+      if(!data.pose&&gravity&&[a.x,a.y,a.z,gravity.x,gravity.y,gravity.z].every(Number.isFinite)){
+        const gx=gravity.x-a.x,gy=gravity.y-a.y,gz=gravity.z-a.z;
+        const length=Math.hypot(gx,gy,gz),sign=gz<0?-1:1;
+        if(length>8&&length<12)data.pose=elevation(gx*sign,gy*sign,gz*sign,angle);
+      }
       if(Number.isFinite(a.x)&&Number.isFinite(a.y)){
         const linear=screenPair(a.x,a.y,angle);
         data.ax=linear[0];data.ay=linear[1];data.az=a.z;

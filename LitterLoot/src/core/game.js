@@ -99,7 +99,10 @@ class Match{
     const dist=a=>Math.hypot(this.x-a.x,(this.y-a.y)*.93);
     return this.p.pile.filter(a=>dist(a)<=radius).sort((a,b)=>dist(a)-dist(b));
   }
-  scoop(){
+  get sieveRate(){return this.p.gear[1]?.196:.285}
+  get digProgress(){return this.mode==='dig'?clamp(this.age/this.digTime,0,1):0}
+  discovered(){if(this.p.seen.filter(Boolean).length>=2)this.p.owned[3]=true}
+  scoop(duration=.50){
     if(this.mode!=='aim')return false;
     const p=this.p,wide=p.gear[1],cap=wide?3:1;
     let group=this.near(wide?.222:.154).slice(0,cap);
@@ -113,8 +116,9 @@ class Match{
     }
     // Remain in the persistent bed until actually deposited. Closing the page never loses a clump.
     this.hand=group.map((a,i)=>({a,slot:i,open:false,threshold:.39-i*.115}));
-    this.startN=this.hand.length;this.dust=1;this.empty=!group.length;
-    this.wobble=0;this.roll=0;this.nextShake=this.time+.44;this.phase('dig');this.emit('scoop');this.changed();return true;
+    if(this.prepareHand)this.prepareHand();
+    this.digTime=duration;this.startN=this.hand.length;this.dust=1;this.empty=!group.length;
+    this.wobble=0;this.roll=0;this.nextShake=this.time+duration-.06;this.phase('dig');this.emit('scoop');this.changed();return true;
   }
   shake(power,dir){
     if(this.mode!=='sift'||this.time<this.nextShake)return false;
@@ -129,7 +133,7 @@ class Match{
         this.say('掉回砂盆啦 · 轻一点抖');
       }else this.say('快滑落了，轻轻抖');
     }else this.roll=Math.max(0,this.roll-.16);
-    const off=(wide?.196:.285)*(crystal?.77:1)*clamp(power,.53,1.08)*(hard?.48:1);
+    const off=this.sieveRate*(crystal?.77:1)*clamp(power,.53,1.08)*(hard?.48:1);
     this.dust=Math.max(0,this.dust-off);this.emit('sand',{dir,off,crystal});
     const newItems=[];
     for(const slot of this.hand){
@@ -137,12 +141,12 @@ class Match{
         slot.open=true;
         const k=slot.a.k;
         if(!this.relax&&!this.p.seen[k]){
-          this.p.seen[k]=true;newItems.push(names[k]);
+          slot.firstSeen=true;this.p.seen[k]=true;newItems.push(names[k]);
         }
       }
     }
     if(newItems.length){
-      if(this.p.seen.filter(Boolean).length>=2)this.p.owned[3]=true;
+      this.discovered();
       this.changed();this.emit('found',newItems);
     }
     if(this.dust<.00001){this.dust=0;this.phase('reveal')}
@@ -174,7 +178,10 @@ class Match{
     this.wobble*=Math.exp(-dt*5.7);this.roll=Math.max(0,this.roll-dt*.42);
     const t=this.age;
     switch(this.mode){
-      case 'dig':if(t>=.50)this.phase('sift');break;
+      case 'dig':
+        if(t-dt<this.digTime*.32&&t>=this.digTime*.32)this.emit('contact');
+        if(t>=this.digTime)this.phase('sift');
+        break;
       case 'reveal':
         if(t>.73){
           if(this.hand.length)this.phase('pan');

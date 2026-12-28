@@ -2,6 +2,7 @@
 const gearNames=[sands,['轻巧浅铲','深斗大铲'],['薄荷绿','樱花粉'],['小橘','三花']];
 const perks=[['漏砂快 · 偶遇黄金便便','漏砂慢 · 偶遇爱心尿团'],['容量 1 团 · 快速筛砂','容量 3 团 · 稳定但较慢'],['薄荷色的猫砂盆','樱花色的猫砂盆'],['爱打盹的小橘猫','好奇的三花猫']];
 function sample(i,v,x,y,k){
+  if(!host.xhs&&previewModel(['sand','scoop','tray','cat'][i],v,x,y,k*112))return;
   at(x,y,k);
   if(i===0){oval(0,0,49,32,v?'#a2cde1':'#efc88d',ink,2.4);grains(92,0,-1,44,28,v,6,1.3)}
   if(i===1){at(-10,-16,.28,-.48);shovel(v);end()}
@@ -29,7 +30,8 @@ function sheet(){
       const seen=book?!i||p.owned[0]:p.seen[i];
       badge(x,cy,140,130,seen?'#fffdf4':'#f2dfc5',19);
       if(seen){
-        if(book)sample(0,i,x,cy-13,.89);else item(i,x,cy-14,1.29);
+        if(book)sample(0,i,x,cy-13,.89);
+        else if(host.xhs||!previewModel('find',i,x,cy-14,78))item(i,x,cy-14,1.29);
         txt(label,x,cy+38,16);
       }else{txt('?',x,cy-16,46,'#b9936b');txt('未收录',x,cy+38,14,'#916648')}
       hit(x-71,cy-66,142,132,()=>{
@@ -45,19 +47,27 @@ function sheet(){
       line(detail?'蓝色结晶颗粒，筛净要多抖几下':'米色短颗粒，轻抖几下就能筛净',337);
       line('特殊发现  ·  '+(p.seen[2+detail]?names[2+detail]:'？'),371,17,teal)
     }else{
-      item(detail,C,y+176,3.55);line(names[detail],286,24,ink);
-      line('已收集 '+p.count[detail]+' 次',339,21,teal);
+      if(host.xhs||!previewModel('find',detail,C,y+176,176))item(detail,C,y+176,3.55);
+      line(names[detail],286,24,ink);
+      line('已收集 '+p.count[detail]+' 次',host.xhs?339:326,21,teal);
+      if(!host.xhs)line(game.bestOf(detail)?'最大纪录  '+sizeText(game.bestOf(detail)):'最大纪录  暂无',354,16,ink);
       line((detail>1?sands[detail-2]+' 限定':'两种砂都能发现')+'  ·  每团 '+(detail>1?8:3)+' 枚猫爪币',379);
     }
     row('返回图鉴',445,()=>openPanel('book'))
   }else if(panel==='gear'){
-    tabs(['猫砂','砂铲','砂盆','猫咪'],tab,i=>{tab=i});
+    tabs(['猫砂','砂铲','砂盆',host.xhs?'猫咪':'领养'],tab,i=>{tab=i});
     for(let i=0;i<2;i++){
       const cy=y+206+i*143,known=!i||p.owned[tab];
       badge(C,cy,303,124,'#fffcf1',16);
       if(known||!game.relax)sample(tab,i,C-92,cy,.91);else txt('?',C-92,cy,38);
       txt(known||!game.relax?gearNames[tab][i]:'未解锁',C+47,cy-36,18);
       txt(known||!game.relax?perks[tab][i]:'先在日常中解锁',C+47,cy-9,13,cocoa,600,'center',184);
+      if(tab===3&&!host.xhs){
+        const ready=!game.relax&&game.canAdopt;
+        const label=known?'已领养':ready?'领养三花':game.relax?'日常领养':'发现 2 种后领养';
+        button(label,C+46,cy+29,146,35,()=>toast(game.equip(3,i,nowGame())),known?'dim':ready?'hot':'',14);
+        continue
+      }
       const using=p.gear[tab]===i;
       const label=using?'使用中':known?'换上':['6 币购买','清理 1 团','清理 3 团','发现 2 种'][tab];
       button(label,C+46,cy+29,137,35,()=>{
@@ -65,11 +75,12 @@ function sheet(){
         if(msg)toast(msg);else{openPanel('');toast('已换上'+gearNames[tab][i])}
       },using?'dim':known?'tea':'hot',14)
     }
-    line(game.relax?'试用装备不影响日常模式':'猫爪币 '+p.coins+' 枚   ·   已清理 '+p.clean+' 团',456)
+    if(tab===3&&!host.xhs)line(p.owned[3]?'小橘和三花都会随机来上厕所':'免费领养，猫咪会随机来上厕所',456);
+    else line(game.relax?'试用装备不影响日常模式':'猫爪币 '+p.coins+' 枚   ·   已清理 '+p.clean+' 团',456)
   }else if(panel==='feed'){
     at(C,y+174,1.36);food();end();
     const left=Math.max(0,Math.ceil((p.next-Math.max(p.last,nowGame()))/min));
-    line(game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
+    line(game.visiting?catTypes[game.visitor.kind]+'正在上厕所':game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
     line('每轮喂食一次，最多提前 3 分钟',337);
     line('两次来访至少间隔 15 分钟',366);
     row(game.relax?'回到解压':p.fed?'这次吃饱了':'喂一小碗',439,()=>{
@@ -102,19 +113,21 @@ function sheet(){
       row('退出试验盆',437,leaveTrial)
     }else{line('进入后可在此处快进时间',365);line('随时退出，回到自己的砂盆',400)}
   }else if(panel==='pause'){
-    at(C,y+143,1);cat(p.gear[3],0,true);end();
+    const kitty=game.visiting?game.visitor.kind:p.lastCat===1||p.lastCat===0?p.lastCat:p.gear[3];
+    if(host.xhs||!previewModel('cat',kitty,C,y+143,133)){at(C,y+143,1);cat(kitty,0,true);end()}
     line('点砂面选位置，向上快划下铲',234,17,ink);
     line('左右轻划筛砂，转到桶口再侧划',267,16,ink);
     line(host.xhs?'体感时先压腕再回挑，轻抖后侧翻':'体感模式下点选落点，压腕再回挑',300,16,ink);
     row('继续玩',385,()=>openPanel(''),'hot');
     row('设置',445,()=>openPanel('options'))
   }else{
-    row('体感调校',107,()=>openPanel('control'),'tea');
-    row('操作说明',170,()=>openPanel('pause'));
-    row(sound?'音效  ·  开':'音效  ·  关',233,()=>{sound=!sound;beep(680,.055)});
-    row(trial?'快进时间 / 切换试验盆':'进入试验盆',296,()=>openPanel('trial'));
-    line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',362,14);
-    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.1.2'),393,14);
+    row('体感调校',host.xhs?107:92,()=>openPanel('control'),'tea');
+    row('操作说明',host.xhs?170:149,()=>openPanel('pause'));
+    row(sound?'音效  ·  开':'音效  ·  关',host.xhs?233:206,()=>{sound=!sound;beep(680,.055)});
+    row(trial?'快进时间 / 切换试验盆':'进入试验盆',host.xhs?296:263,()=>openPanel('trial'));
+    if(!host.xhs)row(game.relax?'返回日常':'解压模式',320,toggleRelax,'tea');
+    line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',host.xhs?362:371,14);
+    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.2.2'),393,14);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }

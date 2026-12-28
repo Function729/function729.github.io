@@ -1,4 +1,55 @@
-# 今天铲到啥 · 2D 玩法验证记录
+# 今天铲到啥 · 玩法验证记录
+
+## 3D 网页 0.2.2 基础检查
+
+2026-12-28，Windows Chrome 150，断网，396 × 704 视口。U 盘入口完成下铲、筛净、入桶和继续铲砂。卷卷便便结算显示 10.2 厘米、新图鉴、首次记录，图鉴详情显示 1 次和 10.2 厘米。试叫小橘，检查刨坑、蹲姿、埋砂、回头闻和离场。独立 HTML 的相邻三团试验同卡显示三行，合计 14 币。
+
+- [落铲](../release-assets/dive22.png) · [刨坑](../release-assets/digCat22.png) · [蹲姿](../release-assets/cat22.png) · [埋砂](../release-assets/bury22.png) · [回头闻](../release-assets/nose22.png)
+- [单团结算](../release-assets/win22.png) · [图鉴详情](../release-assets/entry22.png) · [三团结算](../release-assets/triple22.png)
+
+运行 node --test tests/rules.test.cjs tests/web-tilt.test.cjs，23 项通过。覆盖来访、掉回后尺寸保留、同类纪录与解压隔离。未做手机实测。shared 静态筛查为 REVIEW，提示手动核查 Three.js 加载器、本机存储与画布操作。小红书试包沿用 0.1.0，未上传。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| LitterLoot.html | 7a0daba5737740e8b11921ce5a96c88ff63d442c351a47de60bdd9de45ed3731 |
+| LitterLoot-web.zip | 248f6a5c2073a2fe11c5f978de5611ca2383af21e358a1feb7ab27c86569e8ab |
+| LitterLoot-xhs.zip | 4932f203cc0fe74a3699883804f9a3f25b2d9cf989725948e1ddfe006b660b67 |
+
+## 3D 网页 0.2.1 基础检查
+
+2026-12-28，Windows Chrome 150.0.7871.125，断网，396 × 704 视口。U 盘入口核对小橘进盆与跳过。单文件从新档开始，浅铲点按 7 次筛净一铲。连续收集两种得到 6 币，进领养页免费领养三花后金币仍为 6。试叫随机得到三花，来访中途刷新后猫、目标编号、开始时间一致，结束时盆中从 1 团变为 2 团。未在手机上复测体感手感。
+
+规则与体感模拟合计 21 项通过，包括网页四种铲砂组合、领养条件、满盆、解压隔离、重开与来访恢复。shared 静态筛查为 REVIEW，沿用 0.2.0 的 Three.js 加载器、本机存储和画布三项提醒。小工具发行包未重建，未上传。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| dist/LitterLoot.html | 8969f0615c485a0e23a94c4a212cba0c2a58efcacf046624c9796e899cc16141 |
+| dist/LitterLoot-web.zip | 78b7d632053746bc6addadbcb8be28bfbd6810d11a3a2d59c21af922d3acfb64 |
+| dist/LitterLoot-xhs.zip | 4932f203cc0fe74a3699883804f9a3f25b2d9cf989725948e1ddfe006b660b67 |
+
+## 3D 网页 0.2.0 基础检查
+
+2026-12-28，Windows 桌面 Chrome 150.0.7871.125 断网。仅做本地基础验证，没有连接真实手机、上传预览或进行平台审核。
+
+- 从 U 盘根入口和 dist/LitterLoot.html 启动，主画布标记 3d。检查 396 × 704 的触摸模拟、390 × 844 和 1280 × 800 横屏布局。禁用 WebGL 后回到 2d。截图见 release-assets/play3d.png、sift3d.png、tip3d.png、book3d.png 和 gear3d.png。
+- 新档轻点左上堆，模拟侧倾约 24° 后回正没有误铲。模拟上沿下压约 22° 再回挑，点四次按钮筛砂，发现圆圆尿团时清理仍为零。对桶后停稳、输出侧翻角速度，只入桶一次，金币变 3，余两团。中途有一次截图后紧接侧翻未入桶，增加静止采样再侧翻后通过。未量测实际手机传感器时序和帧率。
+- 查看图鉴和详情，核对材质、铲子、盆的模型预览以及解压入口。试验盆用深斗铲筛出两个卷卷便便和一个爱心尿团。规则 15 项、网页体感 3 项通过，包含下铲轴互换、方向示范校准和双向倾倒。未做整套跨端回归。
+- shared 静态筛查为 REVIEW，无阻断项。js.network 指向包内 Three.js 通用加载器，场景和界面使用本地资源，断网观察未发现 HTTP 或 HTTPS 请求。js.storage 为本机存档和调校偏好，js.dom 为主画布与安全区。未把这一结果当作任何平台审核结论。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| dist/LitterLoot.html | 8d7f29404b54db598da3e4fc0ddff4069fa2a01228ab6c5522232d102674420c |
+| dist/LitterLoot-web.zip | 68528d1f08d94f585ce025f4bf22f9089e7035f70bcaec8eb2e9ab55c1e95d82 |
+| dist/LitterLoot-xhs.zip，0.1.0 未改 | 4932f203cc0fe74a3699883804f9a3f25b2d9cf989725948e1ddfe006b660b67 |
+
+## 网页 0.1.3 基础复测
+
+针对用户报告的压低上沿不响应、左右翻动误铲，合成姿态与角速度标签相反的样本。横向转动不铲，压低并抬回能铲。模拟角速度通道互换、方向反转的设备，示范校准后通过。左右倾倒保护继续通过。Chrome 从 U 盘原入口加载，模拟点右上角一团，保持侧倾完成下铲和入桶，目标计数 1，余下两团。检查主画面已无猫头和爪子。
+
+网页包预检提示人工核对本机存储与主画布，两处均为已有网页功能。小工具 ZIP 未变。真实手机上的下铲轴、个体握姿未实测。3D 草图不构成实机画面证据。
+
+- 网页 HTML SHA-256 为 bafe25477fa299b2be23994da623658905ea82f759c3e5d148f83ce4b599a0a0
+- 网页 ZIP SHA-256 为 fcf8578f318cf68a3909460a346e29e2c2da96a66958493e4e5e883bf7606971
 
 ## 网页 0.1.2 基础复测
 

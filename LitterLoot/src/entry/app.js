@@ -22,14 +22,17 @@ function beep(hz,duration){
   }catch(e){}
 }
 function event(name,data){
+  if(!host.xhs&&hasStudio())studio.dispatch(name,data);
   if(name==='phase'){
     stroke=null;
     if(data==='sift')sprinkle(pose.x,pose.y,11,0,game.p.gear[0]);
-    if(data==='aim'&&motion)motion.clear();
+    if((data==='aim'||data==='cat')&&motion)motion.clear();
+    if(data==='cat')until=0;
   }
   if(name==='save'&&!trial&&game.p===normal)notes.change(normal);
   if(name==='hint')toast(data);
   if(name==='visit')toast('猫咪来过啦，新增 '+data+' 团');
+  if(name==='catLeft')toast(catTypes[data.kind]+(data.id?'上完啦，试试这一团':'走啦，砂盆已经满了'));
   if(name==='fed')toast(data?'吃饱啦，提前约 '+Math.ceil(data/min)+' 分钟':'吃饱啦，已经快来了');
   if(name==='scoop'){until=0;beep(255,.16)}
   if(name==='sand'){
@@ -39,9 +42,14 @@ function event(name,data){
   if(name==='found'){
     gleam=1.5;
     const prefix=until>clock&&notice.indexOf('新发现')===0?notice+'、':'新发现  ·  ';
-    toast(prefix+data.join('、'),2.45);beep(1030,.23)}
+    toast(prefix+data.join('、')+(game.invitation?' · 可领养三花':''),2.45);game.invitation=false;beep(1030,.23)}
   if(name==='pour')beep(312,.21);
   if(name==='paid'){
+    if(!host.xhs&&game.results&&game.results.length){
+      game.receipt={...data,opened:clock};
+      panel='win';until=0;stroke=null;motion.clear();hits=[];beep(925,.21);
+      return
+    }
     const left=game.p.pile.length;
     const message=data.relax?'咕咚！再来一铲':data.n+' 团入桶  +'+data.reward+' 币'+
       (!left?'  ·  已清干净，可以换砂':data.unlock?'  ·  解锁深斗铲':'');
@@ -55,16 +63,16 @@ function resetInput(){
   if(motion)motion.clear();
   if(game)game.tilt=0;
 }
-function openPanel(what){
+function openPanel(what,opening=false){
   resetInput();panel=what;hits=[];until=0;
-  if(!panel&&game)game.arrive(nowGame());
+  if(!panel&&game)game.arrive(nowGame(),opening,!swap);
 }
-function play(p,relax){
+function play(p,relax,opening=false){
   flakes=[];spills=[];swap=0;gleam=0;
-  game=new Match(p,Math.random,event,relax);
+  game=host.xhs?new Match(p,Math.random,event,relax):new WebMatch(p,Math.random,event,relax);
   if(!motion)motion=host.makeMotion?host.makeMotion(game):new Motion(game);
   else motion.game=game;
-  openPanel('')
+  openPanel('',opening)
 }
 function startTrial(kind){
   offset=0;trial=preset(Date.now(),kind);play(trial,false);toast('试验盆 · 不保存进度')
@@ -94,7 +102,13 @@ async function toggleMotion(){
       lastData=performance.now();
       if(waiting){waiting=false;live=true;toast(!host.xhs&&game.mode==='aim'?'点砂面选位置，再压腕回挑':'已开启体感，轻轻转动手腕')}
       if(panel==='control'){
-        if(motion.preview){motion.preview(frame,lastData);return}
+        if(motion.preview){
+          const result=motion.preview(frame,lastData);
+          if(result==='learned'){
+            toast(host.remember(motion.preferences())?'下铲已校准，再试一次看看':'下铲已校准，仅本次生效');
+          }else if(result==='retry')toast('动作不清楚，请再校准一次');
+          return
+        }
         const t=motion.stats;
         motion.stats={rate:Math.round(1000/Math.max(1,lastData-(t.stamp||lastData-60))),stamp:lastData,
           linear:frame.ax!=null,x:frame.x,y:frame.y};
@@ -106,7 +120,8 @@ async function toggleMotion(){
 }
 function primary(){
   if(panel||swap||suspended)return;
-  if(game.mode==='aim')game.scoop();
+  if(game.mode==='aim')game.scoop(host.xhs?.50:1.04);
+  else if(game.visiting)game.finishCat();
   else if(game.mode==='sift'){shakeSide*=-1;game.shake(.98,shakeSide)}
   else if(game.mode==='tip')game.pour(1)
 }
@@ -117,7 +132,7 @@ function resize(){
   shiftX=Math.min(w*.2,edge('Left'));shiftY=Math.min(h*.26,edge('Top'));
   const width=Math.max(1,w-shiftX-Math.min(w*.2,edge('Right'))),height=Math.max(1,h-shiftY-Math.min(h*.18,edge('Bottom')));
   U=Math.min(width/390,height/740);W=width/U;H=height/U;C=W/2;
-  S=Math.min((W-3)/395,(H-242)/458);B=77+(H-242)/2+S*44;D=W/(2*S)+305;
+  S=Math.min((W-3)/395,(H-242)/458);B=77+(H-242)/2+S*(host.xhs?44:6);D=W/(2*S)+305;
   density=Math.min(window.devicePixelRatio||1,host.xhs?1.5:2.5,Math.sqrt(2000000/(w*h)));
   canvas.width=Math.round(w*density);canvas.height=Math.round(h*density);
   screenCtx.setTransform(density*U,0,0,density*U,shiftX*density,shiftY*density);
@@ -128,7 +143,8 @@ async function safeSize(){
 }
 function repaint(){
   g=screenCtx;g.fillStyle='#f8c995';g.fillRect(-W,-H,3*W,3*H);
-  hits=[];picture();overlay();
+  hits=[];
+  if(host.xhs){picture();overlay()}else{worldView();honeyHUD()}
 }
 function pause(){
   if(suspended||!game)return;
@@ -136,7 +152,7 @@ function pause(){
 }
 function resume(){
   if(!suspended||!game||document.hidden)return;
-  suspended=false;resetInput();game.arrive(nowGame());
+  suspended=false;resetInput();game.arrive(nowGame(),!trial,!swap&&!panel);
   if(wasLive)toggleMotion()
 }
 async function recover(){
@@ -149,25 +165,30 @@ async function recover(){
   probing=false
 }
 function checkpoint(){
-  game.arrive(nowGame());notes.flush();recover();
+  game.arrive(nowGame(),false,!swap&&!stroke);notes.flush();recover();
   if(recovered!==undefined&&game.p===normal&&!panel&&!stroke&&!swap&&game.mode==='aim'){
     normal=combine(recovered,normal);recovered=undefined;
     notes.state='ok';notes.delay=notes.failures=0;play(normal,false);notes.change(normal);toast('已恢复原砂盆和收集进度')
   }
 }
+let lastPaint=0;
 function frame(time){
   if(!suspended){
     const dt=lastFrame?Math.min(.10,(time-lastFrame)*.001):0;lastFrame=time;clock+=dt;
     if((live||waiting)&&time-lastData>(waiting?6500:2200)){silence();toast('未收到体感数据，手势可继续')}
     if(!panel){
       acc+=dt;
-      while(acc>=1/60){
+      while(acc>=1/60&&!panel){
         if(game.mode==='pour'&&!game.released&&game.age>.59)game.arrive(nowGame());
-        game.step(1/60);tickArt(1/60);acc-=1/60
+        game.step(1/60);tickArt(1/60);
+        if(!host.xhs&&hasStudio())studio.step(1/60);
+        acc-=1/60
       }
       if(time-wall>950){checkpoint();wall=time}
     }
-    repaint()
+    // No need to composite a full WebGL surface at display rate while idle.
+    const resting=!host.xhs&&hasStudio()&&game.mode==='aim'&&!swap&&!stroke&&!panel&&studio.resting();
+    if(!resting||time-lastPaint>=72||!dt){repaint();lastPaint=time}
   }
   requestAnimationFrame(frame)
 }
@@ -175,8 +196,17 @@ async function boot(){
   resize();
   try{await timed(()=>host.ready(),900)}catch(err){}
   const size=safeSize(),loaded=await notes.read();await size;
-  normal=loaded||fresh(Date.now(),Math.random);play(normal,false);
+  normal=loaded||fresh(Date.now(),Math.random);
+  if(!loaded&&!host.xhs){
+    normal.pile[1].x=.222;normal.pile[1].y=.164;
+    normal.pile[2].x=.232;normal.pile[2].y=.858
+  }
+  play(normal,false,!!loaded);
   if(!loaded&&notes.state==='ok')notes.change(normal);
+  if(!host.xhs){
+    startStudio();
+    if(art.decode)await art.decode().catch(()=>{})
+  }
   listen();repaint();document.getElementById('wait').style.display='none';
   requestAnimationFrame(frame);if(host.automatic())toggleMotion()
 }
