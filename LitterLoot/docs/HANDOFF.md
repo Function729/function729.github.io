@@ -1,4 +1,11 @@
-# 交接 · 网页 0.2.2 / 小工具 0.1.0
+# 交接 · 网页 0.2.3 / 小工具 0.1.0
+
+## 网页 0.2.3 GitHub Pages 慢网启动
+
+- 脚本构建后，根目录 index.html 和 dist/LitterLoot.html 为相同的单文件网页。只需替换静态站点发布目录中的 index.html。本轮只在本机修改和测试，没有向 GitHub 写入。
+- scripts/build.cjs 先输出启动提示和可交互代码，再输出界面图片和 Three.js。src/view/hud.jpg 为 A.png 的同分辨率 JPEG 发行副本，采用 mozjpeg 质量 84。保留原 PNG。
+- src/entry/start.js 提供 8 秒等待提示、资源错误与重试。src/entry/web-boot.js 在玩法脚本收到后给完整场景预留 1.1 秒。若资源仍在下载，简化画面先开放触控，等瞄准阶段没有面板、手指、换砂或压腕动作再切换。读档和体感只启动一次。?lite=1 跳过 3D 初始化。
+- dist/web 和网页 ZIP 支持分文件发布，保留 index.html、game.css、start.js、game.js、scene.js 五个文件。小工具仍用原版独立包。以下是历史版本说明。
 
 ## 网页 0.2.2 来访动作和入桶结算
 

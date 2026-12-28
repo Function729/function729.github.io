@@ -1,7 +1,6 @@
 // Approved art A supplies the UI sprites only. All numbers, prompts, tap zones
 // and modal controls are driven by live game state.
-const art=new Image();
-art.src='data:image/png;base64,__APPROVED_UI__';
+const art=document.getElementById('hudArt');
 function honeyLayout(){
   const u=Math.min(W/941,H/1672),foot=H-1672*u;
   const header=33*u+5,guide=H-501*u,base=header+97*u;
@@ -30,7 +29,7 @@ function creamPlate(x,y,w,h,r,fill,depth=3){
 }
 function honeyHUD(){
   if(panel==='win'){winCard();return}
-  if(!art.naturalWidth){overlay();return}
+  if(!hudReady){overlay();return}
   const {u,foot,header,guide}=honeyLayout(),m=game,p=m.p,mode=m.mode;
   const X=x=>C+(x-470.5)*u,Y=y=>foot+y*u;
   function sprite(sx,sy,sw,sh,x,y,w,h,r,dy=3){

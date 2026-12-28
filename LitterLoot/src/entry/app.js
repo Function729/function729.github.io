@@ -186,6 +186,7 @@ function frame(time){
       }
       if(time-wall>950){checkpoint();wall=time}
     }
+    if(!host.xhs)upgradeWhenIdle();
     // No need to composite a full WebGL surface at display rate while idle.
     const resting=!host.xhs&&hasStudio()&&game.mode==='aim'&&!swap&&!stroke&&!panel&&studio.resting();
     if(!resting||time-lastPaint>=72||!dt){repaint();lastPaint=time}
@@ -203,10 +204,7 @@ async function boot(){
   }
   play(normal,false,!!loaded);
   if(!loaded&&notes.state==='ok')notes.change(normal);
-  if(!host.xhs){
-    startStudio();
-    if(art.decode)await art.decode().catch(()=>{})
-  }
+  if(!host.xhs)await prepareWeb();
   listen();repaint();document.getElementById('wait').style.display='none';
   requestAnimationFrame(frame);if(host.automatic())toggleMotion()
 }

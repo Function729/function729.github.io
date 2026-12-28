@@ -23,6 +23,8 @@ files = [root / 'package.json', root / 'index.html', dist / 'LitterLoot.html']
 for target in ['web', 'xhs']:
     folder = dist / target
     content = [folder / x for x in ('index.html', 'game.css', 'game.js')]
+    if target == 'web':
+        content.extend([folder / 'start.js', folder / 'scene.js'])
     out = dist / ('LitterLoot-' + target + '.zip')
     if '--web-only' not in sys.argv or target == 'web':
         pack(out, folder, content)

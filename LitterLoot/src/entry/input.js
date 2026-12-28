@@ -108,4 +108,10 @@ function listen(){
   window.addEventListener('resize',()=>{resize();if(host.xhs)safeSize()});
   window.addEventListener('orientationchange',resetInput);
 }
-boot().catch(()=>{document.getElementById('wait').textContent='游戏启动失败，请重新打开完整离线包。'});
+boot().catch(err=>{
+  const wait=document.getElementById('wait');
+  if(wait.reportFailure){
+    console.error('Game startup',err);
+    wait.reportFailure('砂盆启动失败，可以试试 2D 模式。')
+  }else wait.textContent='游戏启动失败，请重新打开完整离线包。'
+});

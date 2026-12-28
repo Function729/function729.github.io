@@ -71,6 +71,9 @@ function overlay(){
     caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'点选砂面，压低手机上沿再回挑'):'点砂面选位置，向上划动下铲';
     if(!m.relax&&!p.pile.length)caption='盆里很干净，可换砂或玩解压';
     action=motion.arm?'回挑':'下铲';glyph='上';
+  }else if(!host.xhs&&m.visiting){
+    caption=catTypes[m.visitor.kind]+m.visitPose.label;
+    action='跳过';glyph='跳'
   }else if(mode==='sift'){
     caption=live?'左右轻抖手机，筛掉多余的砂':'左右来回轻划，小心别甩掉';
     action='抖砂';glyph='抖';
