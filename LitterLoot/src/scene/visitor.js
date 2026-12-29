@@ -47,7 +47,7 @@ async function importVisitor(T,pack){
   const cache=new Map(),pending=new Set(),loader=new T.TextureLoader();
   function texture(kind){
     const src=pack.skins[catTypes[kind]];
-    if(!src)return null;
+    if(!src)return kind>1&&pack.pendingCoats?undefined:null;
     if(cache.has(kind)){
       const map=cache.get(kind);cache.delete(kind);cache.set(kind,map);return map
     }
@@ -116,5 +116,5 @@ async function importVisitor(T,pack){
   }
   const live=create(),portrait=create();
   portrait.sample(1.10);
-  return {live,preview(i){return portrait.wear(i)?portrait.root:null}}
+  return {live,ready:i=>texture(i)!==undefined,preview(i){return portrait.wear(i)?portrait.root:null}}
 }

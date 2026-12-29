@@ -102,8 +102,13 @@ function catBundle(){
   });
   const data=catAsset().toString('base64');
   const make=skins=>"window.LitterCat={names:"+JSON.stringify(catTypes)+",io:("+io+")(window.THREE),skins:"+JSON.stringify(skins)+",data:'"+data+"'};\n";
-  const script="if(window.THREE && !/[?&]lite=1(?:&|$)/.test(location.search)){\n"+
-    make(mobile)+"document.dispatchEvent(new Event('littercatready'));\n}\n";
-  return {script,payload:make(original)};
+  // Stream the rig, ginger and calico before the less common coats. The
+  // separate JS distribution still works with the same six deployed files.
+  const first={},rest={};
+  for(const [name,url] of Object.entries(mobile))(name===catTypes[1]?first:rest)[name]=url;
+  const rig="if(window.THREE && !/[?&]lite=1(?:&|$)/.test(location.search)){\n"+
+    make(first)+"window.LitterCat.pendingCoats=true;document.dispatchEvent(new Event('littercatready'));\n}\n";
+  const coats="if(window.LitterCat){Object.assign(window.LitterCat.skins,"+JSON.stringify(rest)+");window.LitterCat.pendingCoats=false;}\n";
+  return {parts:[rig,coats],payload:make(original)};
 }
 module.exports={catAsset,catBundle,catTypes,cachePath};

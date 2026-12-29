@@ -1,5 +1,23 @@
 # 今天铲到啥 · 玩法验证记录
 
+## 网页 0.2.10 震动与首屏
+
+从本机读取 GitHub Pages 的 0.2.9 单文件入口，内容与旧版 U 盘入口一致。一次 HTTPS 请求返回 200，首字节 3.17 秒，共 5.09 秒，实际传输 2,808,426 字节。这个结果包含网络等待，不代表手机渲染速度。
+
+Windows Chrome 150.0.7871.125，SwiftShader 软件渲染，390 × 740 触摸模拟。以下是本机回环 HTTP 结果，限速时 gzip 每 32 毫秒定时发送 16,000 字节，受系统调度影响。
+
+| 场景 | 0.2.9 | 0.2.10 |
+|---|---|---|
+| 本地普通开局 | 首屏 0.77 秒，模型 2.00 秒 | 首屏 0.75 秒，模型 1.62 秒 |
+| 限速普通开局 | 1.32 秒出现 2D，模型 8.79 秒 | 直接显示 3D，两次首屏约 2.59 和 3.30 秒，模型约 5.63 和 6.64 秒 |
+| 限速且已有三花在场 | 等待 17 秒仍未观测到正确 3D 三花 | 两次首个可玩画面均为 Cat2 三花，约 5.59 和 6.03 秒 |
+
+[等待画面](../release-assets/start30.png) · [三花开场](../release-assets/resumed30.png) · [设置和试震](../release-assets/settings30.png)
+
+直接在设置触摸试震，Chrome 的 navigator.vibrate 收到 [160, 110, 180] 并返回 true。旧版只发送 38 毫秒。另查分文件入口的金色豹纹和 lite=1 手动兼容画面。29 项 Node 测试通过。未测试手机马达、实际手机网络与小工具，未发布。参考 [MDN 振动方法](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate) 与 [W3C 振动规范](https://www.w3.org/TR/vibration/)。
+
+网页 ZIP 的 SHA-256 为 `c5d0c72759002ee8e9309e3eed799bfadace336dbad4c4a203bdd858bb353d15`。shared 静态预检为 REVIEW，需关注 WebGL、DOM、资源加载与本地存储。
+
 ## 网页 0.2.9 毛色验证
 
 Windows Chrome 150.0.7871.125 使用 SwiftShader 离线渲染[全部 14 款](../release-assets/skins29.png)。试衣间仅有一个小橘，恢复原图后检查了[正面](../release-assets/ginger29.png)。在 390 × 740 窗口使用带昵称的测试存档，检查了[领养卡](../release-assets/first29.png)、[小橘](../release-assets/visit29-0.png)和[三花](../release-assets/visit29-1.png)来访。28 项 Node 测试通过。未做手机实机验证。

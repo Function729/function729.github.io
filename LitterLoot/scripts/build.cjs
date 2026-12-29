@@ -19,7 +19,7 @@ for(const target of targets){
     // Keep the playable core ahead of both large assets in the HTML stream.
     const vendor='/*!\n'+from('vendor/THREE-LICENSE.txt')+'\n*/\n'+from('vendor/three-0.160.1.min.js').replace(/^console\.warn[^\n]*\n/,'void ')+'\n;';
     const ready="\ndocument.dispatchEvent(new Event('litter3dready'));";
-    const {script:cat,payload}=require('./cat-pack.cjs').catBundle();
+    const {parts,payload}=require('./cat-pack.cjs').catBundle(),cat=parts.join('');
     new vm.Script(vendor);new vm.Script(cat);
     if(/<\/script/i.test(js+vendor+cat))throw Error('Unsafe inline script terminator');
     const ui=fs.readFileSync('src/view/hud.jpg').toString('base64');
@@ -33,8 +33,8 @@ for(const target of targets){
       .replace('<script src="./start.js"></script>',()=>'<script>\n  '+splash.split('\n').join('\n  ')+'\n  </script>')
       .replace('<script id="core" src="./game.js?v='+version+'"></script>',()=>'<script id="core">'+js+'</script>')
       .replace('<script src="./scene.js?v='+version+'"></script>',()=>'<script>'+loadArt+'</script>\n  <script>'+vendor+ready+'</script>')
-      .replace('<script async src="./cat-model.js?v='+version+'"></script>',()=>'<script>'+cat+'</script>');
-    if(![js,vendor,loadArt,cat].every(item=>portable.includes(item)))throw Error('Incomplete standalone game');
+      .replace('<script async src="./cat-model.js?v='+version+'"></script>',()=>'<script>'+parts.join('</script>\n  <script>')+'</script>');
+    if(![js,vendor,loadArt,...parts].every(item=>portable.includes(item)))throw Error('Incomplete standalone game');
     require('./build-preview.cjs')(vendor,payload);
     fs.writeFileSync('dist/LitterLoot.html',portable);
     fs.writeFileSync('index.html',portable);

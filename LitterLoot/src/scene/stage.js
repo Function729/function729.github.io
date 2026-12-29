@@ -112,13 +112,21 @@ function makeStudio(){
     }
   }
   let lastRake=-1,imported=null;
+  let unavailable=false;
+  function waitingForCat(kind){
+    return imported?!imported.ready(kind):!unavailable
+  }
+  function failedVisitor(){
+    if(!imported){unavailable=true;canvas.dataset.catModel='fallback'}
+  }
   async function installVisitor(){
     try{
       imported=await importVisitor(T,window.LitterCat);
       imported.live.root.visible=false;scene.add(imported.live.root);
       for(const key of icons.keys())if(key.startsWith('cat-'))icons.delete(key);
+      webTimings.cat=performance.now();
       canvas.dataset.catModel='Cat2';lastKey=''
-    }catch(err){console.warn('Cat2 unavailable',err)}
+    }catch(err){failedVisitor();console.warn('Cat2 unavailable',err)}
   }
   function showVisitor(m){
     grip.visible=!m.visiting;
@@ -130,7 +138,9 @@ function makeStudio(){
       if(canvas.dataset.catClip){delete canvas.dataset.catClip;delete canvas.dataset.catSkin}
       return
     }
-    const visit=m.visitor,rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
+    const visit=m.visitor;
+    if(waitingForCat(visit.kind))return;
+    const rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
     const cat=rig||kitty(visit.kind),obj=cat.root;
     const pile=visitTarget(m);
     const px=xOf(pile),pz=zOf(pile),t=m.age;
@@ -281,14 +291,24 @@ function makeStudio(){
   surface.addEventListener('webglcontextrestored',()=>{stageError='';lastKey='';canvas.dataset.renderer='3d'});
   const resting=()=>!following&&armAmount<.01&&!pressure()&&!spill.length&&!sand.flying.length;
   const icons=new Map();
-  canvas.dataset.catModel='fallback';
+  canvas.dataset.catModel='loading';
   if(window.LitterCat)installVisitor();
-  else document.addEventListener('littercatready',installVisitor,{once:true});
+  else{
+    document.addEventListener('littercatready',installVisitor,{once:true});
+    if(document.readyState==='complete')failedVisitor();
+    else window.addEventListener('load',()=>{if(!window.LitterCat)failedVisitor()},{once:true})
+  }
+  // A failed or interrupted download must never leave a visitor hidden forever.
+  setTimeout(()=>{
+    if(!imported)failedVisitor();
+    if(window.LitterCat&&window.LitterCat.pendingCoats)window.LitterCat.pendingCoats=false
+  },15000);
   // Render each preview once in a corner of the same offscreen surface.
   // The full playfield has already been composited under the menu.
   function thumb(kind,idx){
     const key=kind+'-'+idx;
     if(icons.has(key))return icons.get(key);
+    if(kind==='cat'&&waitingForCat(idx))return null;
     const n=Math.min(kind==='cat'?224:384,surface.width,surface.height);
     const preview=new T.Scene();
     for(const obj of scene.children)if(obj.isLight)preview.add(obj.clone());
@@ -339,7 +359,7 @@ function makeStudio(){
     }
     return target
   }
-  return {draw,step,dispatch,toPoint,resting,thumb}
+  return {draw,step,dispatch,toPoint,resting,thumb,waitingForCat}
 }
 function startStudio(){
   try{studio=makeStudio()}catch(err){console.warn('3D initialisation',err)}

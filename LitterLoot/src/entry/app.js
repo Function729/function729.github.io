@@ -219,5 +219,6 @@ async function boot(){
   if(!loaded&&notes.state==='ok')notes.change(normal);
   if(!host.xhs)await prepareWeb();
   listen();repaint();document.getElementById('wait').style.display='none';
+  if(!host.xhs)webTimings.first=performance.now();
   requestAnimationFrame(frame);if(host.automatic())toggleMotion()
 }

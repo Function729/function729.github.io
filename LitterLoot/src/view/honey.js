@@ -11,7 +11,7 @@ function previewModel(kind,idx,x,y,size){
   if(!hasStudio())return false;
   let img;
   try{img=studio.thumb(kind,idx)}catch(_){return false}
-  if(!img){txt('…',x,y,22,cocoa);return true}
+  if(!img){txt(kind==='cat'?'加载中…':'…',x,y,14,cocoa);return true}
   g.save();g.shadowColor='#77391450';g.shadowBlur=6*U*density;g.shadowOffsetY=5*U*density;
   g.drawImage(img,x-size/2,y-size/2,size,size);g.restore();
   return true
@@ -85,7 +85,7 @@ function honeyHUD(){
     action=motion.arm?'回挑':'下铲';glyph='上'
   }else if(m.visiting){
     const v=m.visitor,sec=Math.ceil(catSeconds-m.age);
-    caption=m.catName(v.kind)+m.visitPose.label+' · '+sec+' 秒';
+    caption=hasStudio()&&studio.waitingForCat(v.kind)?m.catName(v.kind)+' 正在赶来…':m.catName(v.kind)+m.visitPose.label+' · '+sec+' 秒';
     action='跳过';glyph='跳';
     if(!v.id){creamPlate(C,sub,176,31,16,ivory,2);txt('砂盆已满 · 仅演示',C,sub,14,hudInk)}
   }else if(mode==='sift'){

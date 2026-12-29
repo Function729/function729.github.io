@@ -151,6 +151,7 @@ function sheet(){
     if(!host.xhs)row(game.relax?'返回日常':'解压模式',324,toggleRelax,'tea');
     line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',host.xhs?362:371,14);
     line('今天铲到啥   '+appVersion,393,14);
+    if(!host.xhs)line(startupInfo(),414,13);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }

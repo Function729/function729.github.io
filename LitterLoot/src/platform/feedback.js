@@ -15,23 +15,25 @@ function makeFeedback(io,now){
     if(!enabled||!visible||!supported())return;
     const time=now();
     if(time<next&&name!=='test')return;
-    let type='medium',pattern=26;
+    let type='medium',pattern=52;
     switch(name){
-      case 'sand':type='light';pattern=12;break;
-      case 'drop':type='heavy';pattern=40;break;
-      case 'paid':type='heavy';pattern=[24,45,38];break;
+      case 'sand':type='light';pattern=24;break;
+      case 'drop':type='heavy';pattern=76;break;
+      case 'paid':type='heavy';pattern=[60,68,80];break;
       case 'contact':break;
-      case 'test':pattern=38;break;
+      case 'test':pattern=[160,110,180];break;
       default:return
     }
-    next=time+(name==='sand'?185:150);
+    const length=io.xhs?45:Array.isArray(pattern)?pattern.reduce((sum,n)=>sum+n,0):pattern;
     const failed=()=>{if(onTestError)onTestError()};
     try{
       const answer=io.vibrate(type,pattern);
       if(answer===false){failed();return}
       if(answer&&typeof answer.then==='function')Promise.resolve(answer).catch(failed);
-      activeUntil=time+(name==='paid'?107:45);
-      quietUntil=time+(name==='sand'?60:90)
+      activeUntil=time+length;
+      next=time+Math.max(length,name==='sand'?185:150);
+      quietUntil=io.xhs?time+(name==='sand'?60:90):activeUntil+40;
+      return answer===true
     }catch(e){failed()}
   }
   return {supported,pulse,stop,ignoreAcceleration:()=>now()<quietUntil}
@@ -40,7 +42,10 @@ const feedback=makeFeedback(host,()=>performance.now());
 function vibrationOn(){return !!normal&&normal.haptics!==false}
 function tryVibration(){
   if(!feedback.supported())return toast('当前环境不支持震动');
-  feedback.pulse('test',true,!suspended&&!document.hidden,()=>toast('未能触发，请检查设备震动设置'))
+  if(suspended||document.hidden)return toast('回到游戏前台后再试');
+  if(!host.xhs&&navigator.userActivation&&navigator.userActivation.hasBeenActive===false)return toast('请先点一下游戏，再试震');
+  const accepted=feedback.pulse('test',true,true,()=>toast(host.xhs?'未能触发，请检查设备震动设置':'试震被拒绝，请用浏览器直接打开',3));
+  if(!host.xhs&&accepted)toast('已发送双震，没感觉请检查系统振动和勿扰',4)
 }
 function toggleVibration(){
   if(!feedback.supported())return toast('当前环境不支持震动');

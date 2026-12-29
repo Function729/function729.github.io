@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const appVersion="网页 v0.2.9";
+const appVersion="网页 v0.2.10";
 const catTypes=["小橘","三花","橘白","狸花","奶牛","黑白燕尾服","玳瑁","淡三花","蓝白","海豹重点色","金渐层","银渐层","银虎斑","金色豹纹"];
 // Rules have no rendering, storage or platform dependency. Coordinates are fractions of the accessible sand bed.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -803,23 +803,25 @@ function makeFeedback(io,now){
     if(!enabled||!visible||!supported())return;
     const time=now();
     if(time<next&&name!=='test')return;
-    let type='medium',pattern=26;
+    let type='medium',pattern=52;
     switch(name){
-      case 'sand':type='light';pattern=12;break;
-      case 'drop':type='heavy';pattern=40;break;
-      case 'paid':type='heavy';pattern=[24,45,38];break;
+      case 'sand':type='light';pattern=24;break;
+      case 'drop':type='heavy';pattern=76;break;
+      case 'paid':type='heavy';pattern=[60,68,80];break;
       case 'contact':break;
-      case 'test':pattern=38;break;
+      case 'test':pattern=[160,110,180];break;
       default:return
     }
-    next=time+(name==='sand'?185:150);
+    const length=io.xhs?45:Array.isArray(pattern)?pattern.reduce((sum,n)=>sum+n,0):pattern;
     const failed=()=>{if(onTestError)onTestError()};
     try{
       const answer=io.vibrate(type,pattern);
       if(answer===false){failed();return}
       if(answer&&typeof answer.then==='function')Promise.resolve(answer).catch(failed);
-      activeUntil=time+(name==='paid'?107:45);
-      quietUntil=time+(name==='sand'?60:90)
+      activeUntil=time+length;
+      next=time+Math.max(length,name==='sand'?185:150);
+      quietUntil=io.xhs?time+(name==='sand'?60:90):activeUntil+40;
+      return answer===true
     }catch(e){failed()}
   }
   return {supported,pulse,stop,ignoreAcceleration:()=>now()<quietUntil}
@@ -828,7 +830,10 @@ const feedback=makeFeedback(host,()=>performance.now());
 function vibrationOn(){return !!normal&&normal.haptics!==false}
 function tryVibration(){
   if(!feedback.supported())return toast('当前环境不支持震动');
-  feedback.pulse('test',true,!suspended&&!document.hidden,()=>toast('未能触发，请检查设备震动设置'))
+  if(suspended||document.hidden)return toast('回到游戏前台后再试');
+  if(!host.xhs&&navigator.userActivation&&navigator.userActivation.hasBeenActive===false)return toast('请先点一下游戏，再试震');
+  const accepted=feedback.pulse('test',true,true,()=>toast(host.xhs?'未能触发，请检查设备震动设置':'试震被拒绝，请用浏览器直接打开',3));
+  if(!host.xhs&&accepted)toast('已发送双震，没感觉请检查系统振动和勿扰',4)
 }
 function toggleVibration(){
   if(!feedback.supported())return toast('当前环境不支持震动');
@@ -1509,6 +1514,7 @@ function sheet(){
     if(!host.xhs)row(game.relax?'返回日常':'解压模式',324,toggleRelax,'tea');
     line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',host.xhs?362:371,14);
     line('今天铲到啥   '+appVersion,393,14);
+    if(!host.xhs)line(startupInfo(),414,13);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }
@@ -2139,7 +2145,7 @@ async function importVisitor(T,pack){
   const cache=new Map(),pending=new Set(),loader=new T.TextureLoader();
   function texture(kind){
     const src=pack.skins[catTypes[kind]];
-    if(!src)return null;
+    if(!src)return kind>1&&pack.pendingCoats?undefined:null;
     if(cache.has(kind)){
       const map=cache.get(kind);cache.delete(kind);cache.set(kind,map);return map
     }
@@ -2208,7 +2214,7 @@ async function importVisitor(T,pack){
   }
   const live=create(),portrait=create();
   portrait.sample(1.10);
-  return {live,preview(i){return portrait.wear(i)?portrait.root:null}}
+  return {live,ready:i=>texture(i)!==undefined,preview(i){return portrait.wear(i)?portrait.root:null}}
 }
 ;
 // Distances are in scoop space until the item leaves the rail. Measure the
@@ -2390,13 +2396,21 @@ function makeStudio(){
     }
   }
   let lastRake=-1,imported=null;
+  let unavailable=false;
+  function waitingForCat(kind){
+    return imported?!imported.ready(kind):!unavailable
+  }
+  function failedVisitor(){
+    if(!imported){unavailable=true;canvas.dataset.catModel='fallback'}
+  }
   async function installVisitor(){
     try{
       imported=await importVisitor(T,window.LitterCat);
       imported.live.root.visible=false;scene.add(imported.live.root);
       for(const key of icons.keys())if(key.startsWith('cat-'))icons.delete(key);
+      webTimings.cat=performance.now();
       canvas.dataset.catModel='Cat2';lastKey=''
-    }catch(err){console.warn('Cat2 unavailable',err)}
+    }catch(err){failedVisitor();console.warn('Cat2 unavailable',err)}
   }
   function showVisitor(m){
     grip.visible=!m.visiting;
@@ -2408,7 +2422,9 @@ function makeStudio(){
       if(canvas.dataset.catClip){delete canvas.dataset.catClip;delete canvas.dataset.catSkin}
       return
     }
-    const visit=m.visitor,rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
+    const visit=m.visitor;
+    if(waitingForCat(visit.kind))return;
+    const rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
     const cat=rig||kitty(visit.kind),obj=cat.root;
     const pile=visitTarget(m);
     const px=xOf(pile),pz=zOf(pile),t=m.age;
@@ -2559,14 +2575,24 @@ function makeStudio(){
   surface.addEventListener('webglcontextrestored',()=>{stageError='';lastKey='';canvas.dataset.renderer='3d'});
   const resting=()=>!following&&armAmount<.01&&!pressure()&&!spill.length&&!sand.flying.length;
   const icons=new Map();
-  canvas.dataset.catModel='fallback';
+  canvas.dataset.catModel='loading';
   if(window.LitterCat)installVisitor();
-  else document.addEventListener('littercatready',installVisitor,{once:true});
+  else{
+    document.addEventListener('littercatready',installVisitor,{once:true});
+    if(document.readyState==='complete')failedVisitor();
+    else window.addEventListener('load',()=>{if(!window.LitterCat)failedVisitor()},{once:true})
+  }
+  // A failed or interrupted download must never leave a visitor hidden forever.
+  setTimeout(()=>{
+    if(!imported)failedVisitor();
+    if(window.LitterCat&&window.LitterCat.pendingCoats)window.LitterCat.pendingCoats=false
+  },15000);
   // Render each preview once in a corner of the same offscreen surface.
   // The full playfield has already been composited under the menu.
   function thumb(kind,idx){
     const key=kind+'-'+idx;
     if(icons.has(key))return icons.get(key);
+    if(kind==='cat'&&waitingForCat(idx))return null;
     const n=Math.min(kind==='cat'?224:384,surface.width,surface.height);
     const preview=new T.Scene();
     for(const obj of scene.children)if(obj.isLight)preview.add(obj.clone());
@@ -2617,7 +2643,7 @@ function makeStudio(){
     }
     return target
   }
-  return {draw,step,dispatch,toPoint,resting,thumb}
+  return {draw,step,dispatch,toPoint,resting,thumb,waitingForCat}
 }
 function startStudio(){
   try{studio=makeStudio()}catch(err){console.warn('3D initialisation',err)}
@@ -2644,7 +2670,7 @@ function previewModel(kind,idx,x,y,size){
   if(!hasStudio())return false;
   let img;
   try{img=studio.thumb(kind,idx)}catch(_){return false}
-  if(!img){txt('…',x,y,22,cocoa);return true}
+  if(!img){txt(kind==='cat'?'加载中…':'…',x,y,14,cocoa);return true}
   g.save();g.shadowColor='#77391450';g.shadowBlur=6*U*density;g.shadowOffsetY=5*U*density;
   g.drawImage(img,x-size/2,y-size/2,size,size);g.restore();
   return true
@@ -2718,7 +2744,7 @@ function honeyHUD(){
     action=motion.arm?'回挑':'下铲';glyph='上'
   }else if(m.visiting){
     const v=m.visitor,sec=Math.ceil(catSeconds-m.age);
-    caption=m.catName(v.kind)+m.visitPose.label+' · '+sec+' 秒';
+    caption=hasStudio()&&studio.waitingForCat(v.kind)?m.catName(v.kind)+' 正在赶来…':m.catName(v.kind)+m.visitPose.label+' · '+sec+' 秒';
     action='跳过';glyph='跳';
     if(!v.id){creamPlate(C,sub,176,31,16,ivory,2);txt('砂盆已满 · 仅演示',C,sub,14,hudInk)}
   }else if(mode==='sift'){
@@ -2878,21 +2904,48 @@ function winCard(){
   if(elapsed>.18)hit(C-130*k,center+(418-232-28)*k,260*k,60*k,closeWin)
 }
 ;
-// The GitHub Pages entry runs this script as soon as the first part arrives.
-// The UI sheet and Three follow it. Never gate input on a full download or decode.
+// In the single-file build the playable core arrives before the art and rig.
 const splash=document.getElementById('wait');
-const lite=/(?:^|[?&])lite=1(?:&|$)/.test(location.search);
+let lite=/(?:^|[?&])lite=1(?:&|$)/.test(location.search);
 let studioAttempted=false,hudReady=false;
+const webTimings={first:0,cat:0};
+function startupInfo(){
+  const seconds=ms=>(ms/1000).toFixed(1)+' 秒';
+  const mode=hasStudio()?'3D':'2D';
+  const cat=webTimings.cat?'猫模型 '+seconds(webTimings.cat):
+    canvas.dataset.catModel==='fallback'?'简化猫咪':'猫模型加载中';
+  return '首屏 '+seconds(webTimings.first)+'  ·  '+mode+(hasStudio()?'  ·  '+cat:'')
+}
 async function prepareWeb(){
   splash.dataset.started='1';
-  splash.querySelector('small').textContent='正在准备砂盆…';
-  canvas.dataset.renderer='2d';
-  // Briefly allow a fast connection to go straight to 3D. On a slow one the
-  // fallback is already playable while the remaining bytes are still in flight.
-  if(!lite&&!window.THREE&&document.readyState==='loading'){
-    try{await timed(()=>new Promise(done=>document.addEventListener('litter3dready',done,{once:true})),1100)}catch(_){}
+  const label=splash.querySelector('small'),links=splash.querySelector('div');
+  const quick=links.querySelector('a:last-child');
+  const start=performance.now();
+  label.textContent='正在搭建 3D 砂盆…';
+  canvas.dataset.renderer='loading';
+  // Keep a manual escape hatch even when the rest of the HTML stalls.
+  quick.onclick=e=>{
+    if(!studioAttempted){e.preventDefault();lite=true}
+  };
+  const offer=setTimeout(()=>{
+    if(!studioAttempted){links.hidden=false;quick.hidden=false;links.firstElementChild.hidden=true}
+  },1800);
+  const waitStep=()=>new Promise(done=>setTimeout(done,35));
+  while(!lite&&!window.THREE&&document.readyState==='loading'&&performance.now()-start<5000)await waitStep();
+  clearTimeout(offer);
+  links.firstElementChild.hidden=false;
+  links.hidden=true;quick.onclick=null;
+  enableAssets();
+  if(!hasStudio()){canvas.dataset.renderer='2d';return}
+  // A plain tray needs no cat. For a saved visit, wait for this specific coat.
+  if(game.visiting){
+    label.textContent=game.catName(game.visitor.kind)+' 正在赶来…';
+    while(hasStudio()&&studio.waitingForCat(game.visitor.kind)&&performance.now()-start<8000)await waitStep()
   }
-  enableAssets()
+  if(!hudReady&&art.src){
+    try{await timed(()=>art.decode(),350)}catch(e){}
+    enableAssets()
+  }
 }
 function enableAssets(){
   if(art.complete&&art.naturalWidth)hudReady=true;
@@ -2902,7 +2955,7 @@ function enableAssets(){
 }
 function upgradeWhenIdle(){
   if(hudReady&&(studioAttempted||lite))return;
-  if(panel||stroke||swap||game.mode!=='aim'||motion.arm)return;
+  if(panel||stroke||swap||(game.mode!=='aim'&&!game.visiting)||motion.arm)return;
   enableAssets()
 }
 ;
@@ -3169,6 +3222,7 @@ async function boot(){
   if(!loaded&&notes.state==='ok')notes.change(normal);
   if(!host.xhs)await prepareWeb();
   listen();repaint();document.getElementById('wait').style.display='none';
+  if(!host.xhs)webTimings.first=performance.now();
   requestAnimationFrame(frame);if(host.automatic())toggleMotion()
 }
 ;

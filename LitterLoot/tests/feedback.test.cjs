@@ -14,10 +14,24 @@ test('Web vibration follows accepted actions, respects cooldown, off and hidden 
   env.time=800;fx.pulse('drop',true,true);fx.pulse('sand',true,true);
   env.time=1300;fx.pulse('paid',true,true);fx.stop();
   env.time=2000;fx.pulse('contact',false,true);fx.pulse('contact',true,false);
-  assert.deepEqual(JSON.parse(JSON.stringify(log)),[26,12,40,[24,45,38],0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(log)),[52,24,76,[60,68,80],0]);
   env.navigator.vibrate=()=>{throw Error('disabled')};
   assert.doesNotThrow(()=>fx.pulse('test',true,true));
   delete env.navigator.vibrate;assert.ok(!fx.supported())
+});
+test('Web test buzz needs activation and reports acceptance without assuming motor feedback',()=>{
+  const log=[],navigator={userActivation:{hasBeenActive:false},vibrate:v=>{log.push(v);return true}};
+  const {fx}=setup('web',{navigator});
+  let failed=0;
+  fx.pulse('test',true,true,()=>failed++);
+  assert.equal(failed,1);assert.equal(log.length,0);
+  navigator.userActivation.hasBeenActive=true;
+  assert.equal(fx.pulse('test',true,true),true);
+  assert.deepEqual(Array.from(log[0]),[160,110,180]);
+  fx.stop();assert.equal(log[1],0);
+  navigator.vibrate=()=>false;
+  fx.pulse('test',true,true,()=>failed++);
+  assert.equal(failed,2)
 });
 test('MiniTool requires 9.50 and vibrateShort, tolerates rejected calls',async()=>{
   const events=[],env=setup('xhs',{});
