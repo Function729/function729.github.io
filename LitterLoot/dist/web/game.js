@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const appVersion="网页 v0.2.10";
+const appVersion="网页 v0.2.11";
 const catTypes=["小橘","三花","橘白","狸花","奶牛","黑白燕尾服","玳瑁","淡三花","蓝白","海豹重点色","金渐层","银渐层","银虎斑","金色豹纹"];
 // Rules have no rendering, storage or platform dependency. Coordinates are fractions of the accessible sand bed.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -1678,147 +1678,6 @@ function workshop(T){
   return {v,color,group,mat,add,orb,plane,texture,round,slab,shell,contact,scoop,marker,treasure}
 }
 ;
-// A seated cat faces local +Z. Feet, haunches, neck and tail have separate
-// pivots so the front feet can stay on the sand as the pelvis settles.
-function makeCat(T,parent,tools,calico){
-  const {v,group,orb,add,texture,mat}=tools;
-  const root=group(parent),body=group(root),head=group(body);
-  const cream=0xfff1d7,ginger=0xfda349,tabby=0xc9652c,coffee=0x513737;
-  const fur=mat(calico?cream:ginger,17,0x16110b),bib=mat(cream,14,0x18140d);
-  const rust=mat(ginger,13),dark=mat(calico?coffee:tabby,16);
-  const peach=mat(0xff9984,9),rose=mat(0xca654f,11);
-  const ink=mat(0x382229,44,0x251515),glint=new T.MeshBasicMaterial({color:0xfffdf1});
-  function paintFur(isFace){
-    const m=mat(0xffffff,15,0x191109);
-    m.map=texture(512,512,c=>{
-      c.fillStyle=calico?'#fff1d7':'#fda349';c.fillRect(0,0,512,512);
-      const patch=(x,y,rx,ry,angle,col)=>{
-        c.fillStyle=col;c.beginPath();c.ellipse(x,y,rx,ry,angle,0,pi*2);c.fill()
-      };
-      if(isFace){
-        if(calico){
-          patch(88,105,137,171,.42,'#f59639');patch(428,104,149,158,-.44,'#503739');
-          patch(490,198,70,100,.02,'#503739')
-        }else{
-          for(let j=-1;j<=1;j++)patch(256+j*63,36,17,j?75:92,j*.21,'#d86f2f');
-          for(let side of [-1,1])for(let i=0;i<2;i++)patch(256+side*235,261+i*49,57-i*7,11,-side*.24,'#da6d2f')
-        }
-        patch(256,488,267,140,0,'#fff0ce');patch(256,362,108,78,0,'#fff0ce')
-      }else if(calico){
-        patch(393,82,174,132,.43,'#503739');patch(73,272,163,137,.26,'#ee9136');
-        patch(433,395,131,130,.42,'#643e32')
-      }else{
-        for(const s of [-1,1])for(let j=0;j<4;j++)patch(256+s*225,90+j*99,132,23,.32*s,'#d67332')
-      }
-    });
-    return m
-  }
-  function coat(parent,m,x,y,z,w,h,d,face){
-    const geo=new T.SphereGeometry(1,40,28);
-    const {position,uv}=geo.attributes;
-    for(let i=0;i<uv.count;i++)uv.setXY(i,.5+.5*position.getX(i),.5+.5*(face?position.getY(i):-position.getZ(i)));
-    const o=add(parent,geo,m,x,y,z);o.scale.set(w,h,d);return o
-  }
-  function curve(parent,m,points,r){
-    const path=new T.CatmullRomCurve3(points.map(p=>v(...p)));
-    return add(parent,new T.TubeGeometry(path,12,r,6,false),m)
-  }
-  coat(body,paintFur(false),0,1.28,-.23,1.075,1.01,1.80,false);
-  orb(body,fur,0,1.43,.83,.87,.97,.77);
-  orb(body,bib,0,1.25,1.18,.7,.84,.55);
-  const legs=[],rear=[],ears=[],eyes=[],closed=[];
-  for(const s of [-1,1]){
-    orb(body,calico&&s<0?dark:fur,s*.71,.84,-.81,.63,.74,.88).rotation.x=.46;
-    orb(root,calico&&s<0?dark:fur,s*.87,.54,-.52,.35,.41,.43);
-    rear.push(orb(root,bib,s*.92,.265,-.18,.37,.245,.53));
-    const leg=group(root);leg.position.set(s*.57,1.35,1.04);
-    orb(leg,calico&&s>0?rust:fur,0,-.50,.07,.32,.75,.345).rotation.x=-.14;
-    orb(leg,bib,0,-1.08,.28,.37,.265,.44);
-    for(let j=-1;j<=1;j++)orb(leg,bib,j*.165,-1.105,.514,.144,.185,.185);
-    legs.push(leg)
-  }
-  const collar=add(body,new T.TorusGeometry(.836,.082,8,40),mat(calico?0x6db59a:0xe4563a),0,1.79,1.05);
-  collar.rotation.x=1.32;
-  orb(body,mat(0xffbc39,24,0xffdd9e),0,1.52,1.87,.166);
-  head.position.set(0,2.32,1.34);
-  coat(head,paintFur(true),0,0,0,1.30,1.097,1.07,true);
-  const faceZ=(x,y)=>1.07*Math.sqrt(Math.max(.04,1-(x/1.30)**2-(y/1.097)**2));
-  function earGeo(){
-    const shape=new T.Shape();
-    shape.moveTo(-.448,0);shape.quadraticCurveTo(-.42,.37,.17,.85);
-    shape.quadraticCurveTo(.32,.97,.354,.77);
-    shape.quadraticCurveTo(.463,.32,.384,-.11);
-    shape.quadraticCurveTo(.07,-.35,-.448,0);
-    return new T.ExtrudeGeometry(shape,{depth:.18,bevelThickness:.11,bevelSize:.079,bevelSegments:4,curveSegments:9})
-  }
-  const earShape=earGeo();
-  for(const s of [-1,1]){
-    const ear=group(head);ear.position.set(.746*s,.594,-.17);ear.scale.x=s;
-    add(ear,earShape,calico?s>0?dark:rust:fur);
-    const inner=add(ear,earShape,peach,.062,.04,.275);inner.scale.set(.635,.667,.25);
-    ears.push(ear);
-    const eye=group(head);eye.position.set(.49*s,.023,faceZ(.49,.023));
-    eye.rotation.y=s*.23;
-    orb(eye,ink,0,0,0,.142,.182,.089);
-    orb(eye,glint,-.037,.071,.083,.043);
-    orb(eye,glint,.049,-.042,.078,.021);
-    eyes.push(eye);
-    const lid=curve(head,ink,[[-.135,0,0],[0,.057,.03],[.135,0,0]],.024);
-    lid.position.copy(eye.position);lid.position.z+=.018;
-    lid.rotation.copy(eye.rotation);closed.push(lid);
-    orb(head,bib,s*.187,-.28,.991,.29,.208,.139);
-    curve(head,ink,[[0,-.26,1.14],[.086*s,-.339,1.136],[.18*s,-.345,1.132],[.25*s,-.292,1.129]],.019);
-    for(let i=0;i<2;i++)curve(head,bib,[[.72*s,-.284-i*.084,.83],[1.09*s,-.25-i*.154,.70],[1.48*s,-.18-i*.247,.55]],.017)
-  }
-  orb(head,rose,0,-.19,1.13,.119,.079,.069);
-  orb(head,ink,0,-.256,1.135,.02,.046,.02);
-  const tail=group(body);tail.position.set(0,1.29,-1.64);
-  const path=new T.CatmullRomCurve3([v(),v(.12,.42,-.59),v(.74,.88,-1.11),v(1.69,1.01,-1.21),v(2.19,1.33,-.82),v(2.22,1.72,-.455)]);
-  const tube=new T.TubeGeometry(path,48,.235,12,false);
-  tube.clearGroups();
-  for(let i=0;i<8;i++)tube.addGroup(i*6*12*6,6*12*6,i===7?2:i%2);
-  add(tail,tube,[calico?rust:fur,dark,bib]);orb(tail,bib,2.22,1.72,-.455,.235);
-  root.visible=false;
-  function pose(t,side,walk,settle,scratch,paw=0,nose=0,work=0,glance=0){
-    const breath=.043*Math.sin(t*3.8),look=Math.sin(t*1.74);
-    const shift=.22*(1-settle)+breath;
-    body.position.y=shift-.13*settle-.09*work-.045*nose+.048*walk*Math.sin(18*t);
-    body.rotation.x=-.145*settle+.064*scratch+.085*work+.038*nose;
-    body.rotation.z=.057*walk*Math.sin(9*t)+.066*scratch*(paw?1:-1);
-    const sniff=nose*(.5+.5*Math.cos(t*12.5));
-    // The covered pile can reach 0.94 scene units. Nod about the neck and
-    // keep the chin clear instead of translating the whole face into the pile.
-    head.position.z=1.34-.23*work+.13*nose+.048*sniff;
-    const freeY=2.226+.061*look-.087*settle-.42*work-.19*scratch;
-    const neck=body.rotation.x;
-    const sniffY=(2.28+.13*(1-sniff)-body.position.y+head.position.z*Math.sin(neck))/Math.cos(neck);
-    head.position.y=mix(freeY,sniffY,nose);
-    const tilt=-.78+.085*settle+.045*look+.725*work+.12*scratch+.985*nose+.112*sniff;
-    const yaw=-side*(.42+.14*Math.sin(t*1.33))*(1-.90*work)*(1-nose);
-    head.rotation.set(tilt,yaw+side*.78*glance+.09*nose*Math.sin(9*t),.06*Math.sin(2.4*t),'YXZ');
-    tail.rotation.y=side*(.42+.25*Math.sin(3*t))+(side<0?-.65:0);
-    tail.rotation.x=.11*Math.cos(t*3.1)-.06+.46*settle-.23*work;
-    const blink=Math.max(0,Math.cos(3.14*(t-.22)))**68;
-    for(let i=0;i<2;i++){
-      ears[i].rotation.z=(i?1:-1)*(.037*Math.sin(3*t+i)+.128*blink);
-      closed[i].visible=settle>.66;
-      eyes[i].visible=!closed[i].visible;
-      eyes[i].scale.y=1-.94*Math.max(blink,settle);
-      const stride=walk*Math.sin(18*t+i*pi);
-      const rake=i===paw?scratch:0;
-      const swing=Math.sin(18*t+i*pi);
-      legs[i].position.y=1.35+.22*walk*Math.max(0,swing)+.06*rake;
-      legs[i].position.z=1.04+.16*stride+.18*work+.43*rake;
-      legs[i].rotation.x=stride*.37-.09*work-.59*rake;
-      legs[i].rotation.z=(i?-.15:.15)*rake;
-      rear[i].position.z=-.18-.27*stride;
-      rear[i].position.y=.265+.21*walk*Math.max(0,-swing);
-    }
-  }
-  pose(0,1,0,0,0);
-  return {root,pose}
-}
-;
 // Static room geometry. All textures below are generated once, locally.
 function furnish(T,scene,H3){
   const {v,group,mat,add,orb,plane,texture,slab,shell,contact}=H3;
@@ -2142,7 +2001,7 @@ async function importVisitor(T,pack){
   const clips=new Map(gltf.animations.map(a=>[a.name,a]));
   // One live rig and one for the menu. Keep the active coat and the last
   // few viewed ones, instead of allocating 14 skeletons and 14 GPU textures.
-  const cache=new Map(),pending=new Set(),loader=new T.TextureLoader();
+  const cache=new Map(),pending=new Map(),loader=new T.TextureLoader();
   function texture(kind){
     const src=pack.skins[catTypes[kind]];
     if(!src)return kind>1&&pack.pendingCoats?undefined:null;
@@ -2150,8 +2009,7 @@ async function importVisitor(T,pack){
       const map=cache.get(kind);cache.delete(kind);cache.set(kind,map);return map
     }
     if(!pending.has(kind)){
-      pending.add(kind);
-      loader.loadAsync(src).then(map=>{
+      const loading=loader.loadAsync(src).then(map=>{
         map.flipY=false;map.colorSpace=T.SRGBColorSpace;
         return map
       }).catch(err=>{console.warn('Cat skin',catTypes[kind],err);return null}).then(map=>{
@@ -2161,7 +2019,8 @@ async function importVisitor(T,pack){
           if(id===live.kind)continue;
           cache.delete(id);if(old)old.dispose()
         }
-      })
+      });
+      pending.set(kind,loading)
     }
     return undefined
   }
@@ -2214,7 +2073,11 @@ async function importVisitor(T,pack){
   }
   const live=create(),portrait=create();
   portrait.sample(1.10);
-  return {live,ready:i=>texture(i)!==undefined,preview(i){return portrait.wear(i)?portrait.root:null}}
+  async function prepare(kind){
+    if(texture(kind)===undefined)await pending.get(kind);
+    if(kind!==0&&!cache.get(kind))throw Error('猫咪毛色加载失败，请重试。')
+  }
+  return {live,prepare,ready:i=>texture(i)!==undefined,preview(i){return portrait.wear(i)?portrait.root:null}}
 }
 ;
 // Distances are in scoop space until the item leaves the rail. Measure the
@@ -2284,7 +2147,7 @@ function pourGuide(T,models){
 ;
 // Render the playfield in 3D, then composite the UI at the native text resolution.
 let studio=null,stageError='';
-function makeStudio(){
+function makeStudio(imported){
   const T=window.THREE;
   const surface=document.createElement('canvas');
   const options={alpha:true,antialias:true,depth:true,preserveDrawingBuffer:true,powerPreference:'low-power'};
@@ -2298,11 +2161,6 @@ function makeStudio(){
   const env=furnish(T,scene,tools);
   const grip=group(scene),toolshed=[scoop(grip,false),scoop(grip,true)];
   const sand=litterField(T,scene,tools,grip),ring=marker(scene);
-  const cats=[];
-  function kitty(i){
-    const k=i===0?0:1;
-    return cats[k]||(cats[k]=makeCat(T,scene,tools,k))
-  }
   const objects=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(grip,k)));
   const falling=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(scene,k)));
   const xOf=a=>(a.x-.5)*7.66,zOf=a=>(a.y-.5)*7.174;
@@ -2395,27 +2253,14 @@ function makeStudio(){
       ring.scale.setScalar((m.p.gear[1]?1.21:1.015)*(1+.023*Math.sin(clock*4)));
     }
   }
-  let lastRake=-1,imported=null;
-  let unavailable=false;
-  function waitingForCat(kind){
-    return imported?!imported.ready(kind):!unavailable
-  }
-  function failedVisitor(){
-    if(!imported){unavailable=true;canvas.dataset.catModel='fallback'}
-  }
-  async function installVisitor(){
-    try{
-      imported=await importVisitor(T,window.LitterCat);
-      imported.live.root.visible=false;scene.add(imported.live.root);
-      for(const key of icons.keys())if(key.startsWith('cat-'))icons.delete(key);
-      webTimings.cat=performance.now();
-      canvas.dataset.catModel='Cat2';lastKey=''
-    }catch(err){failedVisitor();console.warn('Cat2 unavailable',err)}
-  }
+  let lastRake=-1;
+  const rig=imported.live;
+  rig.root.visible=false;
+  scene.add(rig.root);
+  function waitingForCat(kind){return !imported.ready(kind)}
   function showVisitor(m){
     grip.visible=!m.visiting;
-    for(const c of cats)if(c)c.root.visible=false;
-    if(imported)imported.live.root.visible=false;
+    rig.root.visible=false;
     sand.pit.set(0,0,0);env.bed.position.y=-.27;
     if(!m.visiting){
       lastRake=-1;
@@ -2423,9 +2268,8 @@ function makeStudio(){
       return
     }
     const visit=m.visitor;
-    if(waitingForCat(visit.kind))return;
-    const rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
-    const cat=rig||kitty(visit.kind),obj=cat.root;
+    if(!rig.wear(visit.kind))return;
+    const obj=rig.root;
     const pile=visitTarget(m);
     const px=xOf(pile),pz=zOf(pile),t=m.age;
     const side=px>0?-1:1;
@@ -2442,8 +2286,7 @@ function makeStudio(){
     const dx=Math.sin(facing),dz=Math.cos(facing);
     // Cat2 front paw, toilet and lowered nose markers sit about 0.13,
     // -0.18 and 0.225 metres from the rig centre along local Z.
-    const reach=rig?1.26+.33*h.pivot+.30*h.stride+.94*h.look:
-      2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
+    const reach=1.26+.33*h.pivot+.30*h.stride+.94*h.look;
     const arc=.57*side*h.stride;
     const x=px-dx*reach+dz*arc,z=pz-dz*reach-dx*arc;
     const departure=-side*1.65*ease((t-12.23)/.78);
@@ -2454,15 +2297,10 @@ function makeStudio(){
       .028+1.58*leap,z-8*dz*approach+Math.cos(angle)*8.6*leave);
     const size=1-ease((approach+leave-.82)/.18);
     obj.visible=size>.001;
-    obj.scale.setScalar((rig?9:.84)*Math.max(.001,size));
-    const working=ease((t-.88)/.32)*(1-ease((t-3.01)/.32))+ease((t-8.69)/.32)*(1-ease((t-10.66)/.32));
-    const glance=Math.sin(pi*ease((t-10.62)/.78));
-    const walk=Math.max(leap,h.stride,Math.sin(pi*h.look)*.73);
-    if(rig){
-      const clip=rig.sample(t);
-      if(canvas.dataset.catSkin!==catTypes[visit.kind])canvas.dataset.catSkin=catTypes[visit.kind];
-      if(canvas.dataset.catClip!==clip)canvas.dataset.catClip=clip
-    }else cat.pose(t,side,walk,h.down,h.scratch,h.paw,h.sniff,working,glance);
+    obj.scale.setScalar(9*Math.max(.001,size));
+    const clip=rig.sample(t);
+    if(canvas.dataset.catSkin!==catTypes[visit.kind])canvas.dataset.catSkin=catTypes[visit.kind];
+    if(canvas.dataset.catClip!==clip)canvas.dataset.catClip=clip;
     sand.aim.set(obj.position.x,-1,obj.position.z);
     sand.pit.set(px,h.pit,pz);env.bed.position.y-=.43*h.pit;
     if(visit.id&&t>6.72&&h.cover<3.75){
@@ -2476,7 +2314,7 @@ function makeStudio(){
       lastRake=Math.floor(action);
       const sign=h.cover>0?1:-1,sideStep=(h.paw?1:-1)*.3;
       const origin=v(px+dz*sideStep-dx*(sign>0? .73:.08),.15,pz-dx*sideStep-dz*(sign>0? .73:.08));
-      const paw=rig&&rig.markers[h.paw?'PawTip.R':'PawTip.L'];
+      const paw=rig.markers[h.paw?'PawTip.R':'PawTip.L'];
       if(paw){paw.getWorldPosition(origin);origin.y=.15}
       sand.spray(25,0,m.p.gear[0],origin,v(dx*sign*3.05,0,dz*sign*3.05))
     }
@@ -2571,22 +2409,17 @@ function makeStudio(){
     }
     g.drawImage(surface,0,0,W,H)
   }
-  surface.addEventListener('webglcontextlost',e=>{e.preventDefault();stageError='3D 画面暂不可用';canvas.dataset.renderer='2d'});
-  surface.addEventListener('webglcontextrestored',()=>{stageError='';lastKey='';canvas.dataset.renderer='3d'});
+  surface.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    interruptStudio('3D 画面暂时中断，正在等待恢复…')
+  });
+  surface.addEventListener('webglcontextrestored',()=>{
+    if(lite||!stageError)return;
+    stageError='';lastKey='';canvas.dataset.renderer='3d';
+    splash.style.display='none';resume()
+  });
   const resting=()=>!following&&armAmount<.01&&!pressure()&&!spill.length&&!sand.flying.length;
   const icons=new Map();
-  canvas.dataset.catModel='loading';
-  if(window.LitterCat)installVisitor();
-  else{
-    document.addEventListener('littercatready',installVisitor,{once:true});
-    if(document.readyState==='complete')failedVisitor();
-    else window.addEventListener('load',()=>{if(!window.LitterCat)failedVisitor()},{once:true})
-  }
-  // A failed or interrupted download must never leave a visitor hidden forever.
-  setTimeout(()=>{
-    if(!imported)failedVisitor();
-    if(window.LitterCat&&window.LitterCat.pendingCoats)window.LitterCat.pendingCoats=false
-  },15000);
   // Render each preview once in a corner of the same offscreen surface.
   // The full playfield has already been composited under the menu.
   function thumb(kind,idx){
@@ -2603,15 +2436,9 @@ function makeStudio(){
       model.rotation.set(0,0,0);model.scale.setScalar(1);
       if(idx===3)angle=1.12
     }else if(kind==='cat'){
-      if(imported){
-        model=imported.preview(idx);
-        if(!model)return null;
-        angle=.24;yaw=.43;
-      }else{
-        kitty(idx).pose(0,1,0,0,0);
-        model=kitty(idx).root.clone();model.position.set(0,0,0);
-        model.rotation.set(0,0,0);model.scale.setScalar(1);angle=.50;yaw=.81;
-      }
+      model=imported.preview(idx);
+      if(!model)return null;
+      angle=.24;yaw=.43;
     }else if(kind==='scoop'){
       model=toolshed[idx].clone();angle=1.11;yaw=.65
     }else if(kind==='tray'){
@@ -2645,16 +2472,22 @@ function makeStudio(){
   }
   return {draw,step,dispatch,toPoint,resting,thumb,waitingForCat}
 }
-function startStudio(){
-  try{studio=makeStudio()}catch(err){console.warn('3D initialisation',err)}
-  canvas.dataset.renderer=studio?'3d':'2d'
+function hasStudio(){return !!studio&&!stageError&&!lite}
+function interruptStudio(message){
+  if(lite||stageError)return;
+  stageError=message;
+  pause();
+  canvas.dataset.renderer='error';
+  splash.style.display='';
+  splash.reportFailure(message)
 }
-function hasStudio(){return !!studio&&!stageError}
 function worldView(){
-  if(hasStudio()){
-    try{studio.draw(game);return}catch(err){stageError='降级为简化画面';canvas.dataset.renderer='2d';console.warn('3D fallback',err)}
+  if(lite){picture();return}
+  if(stageError)return;
+  try{studio.draw(game)}catch(err){
+    console.warn('3D render',err);
+    interruptStudio('3D 画面绘制失败，请重新加载或选择 2D。')
   }
-  picture()
 }
 ;
 // Approved art A supplies the UI sprites only. All numbers, prompts, tap zones
@@ -2669,7 +2502,10 @@ function honeyLayout(){
 function previewModel(kind,idx,x,y,size){
   if(!hasStudio())return false;
   let img;
-  try{img=studio.thumb(kind,idx)}catch(_){return false}
+  try{img=studio.thumb(kind,idx)}catch(_){
+    if(kind!=='cat')return false;
+    txt('暂无预览',x,y,14,cocoa);return true
+  }
   if(!img){txt(kind==='cat'?'加载中…':'…',x,y,14,cocoa);return true}
   g.save();g.shadowColor='#77391450';g.shadowBlur=6*U*density;g.shadowOffsetY=5*U*density;
   g.drawImage(img,x-size/2,y-size/2,size,size);g.restore();
@@ -2904,59 +2740,92 @@ function winCard(){
   if(elapsed>.18)hit(C-130*k,center+(418-232-28)*k,260*k,60*k,closeWin)
 }
 ;
-// In the single-file build the playable core arrives before the art and rig.
+// The single-file build streams the core, Three, the Cat2 rig and the coats.
+// Only an explicit choice (including a direct lite link) can select 2D.
 const splash=document.getElementById('wait');
-let lite=/(?:^|[?&])lite=1(?:&|$)/.test(location.search);
-let studioAttempted=false,hudReady=false;
+let lite=/(?:^|[?&])lite=1(?:&|$)/.test(location.search),hudReady=false;
 const webTimings={first:0,cat:0};
 function startupInfo(){
   const seconds=ms=>(ms/1000).toFixed(1)+' 秒';
-  const mode=hasStudio()?'3D':'2D';
-  const cat=webTimings.cat?'猫模型 '+seconds(webTimings.cat):
-    canvas.dataset.catModel==='fallback'?'简化猫咪':'猫模型加载中';
-  return '首屏 '+seconds(webTimings.first)+'  ·  '+mode+(hasStudio()?'  ·  '+cat:'')
+  return '首屏 '+seconds(webTimings.first)+(lite?'  ·  2D':'  ·  3D  ·  猫模型 '+seconds(webTimings.cat))
 }
 async function prepareWeb(){
   splash.dataset.started='1';
+  if(lite){canvas.dataset.renderer='2d';return}
+  canvas.dataset.renderer='loading';
   const label=splash.querySelector('small'),links=splash.querySelector('div');
   const quick=links.querySelector('a:last-child');
-  const start=performance.now();
-  label.textContent='正在搭建 3D 砂盆…';
-  canvas.dataset.renderer='loading';
-  // Keep a manual escape hatch even when the rest of the HTML stalls.
+  let choose2D,cancelWait;
+  const manual=new Promise(resolve=>{choose2D=resolve});
   quick.onclick=e=>{
-    if(!studioAttempted){e.preventDefault();lite=true}
+    e.preventDefault();
+    lite=true;
+    if(cancelWait)cancelWait();
+    choose2D()
   };
   const offer=setTimeout(()=>{
-    if(!studioAttempted){links.hidden=false;quick.hidden=false;links.firstElementChild.hidden=true}
+    links.hidden=false;quick.hidden=false;links.firstElementChild.hidden=true
   },1800);
-  const waitStep=()=>new Promise(done=>setTimeout(done,35));
-  while(!lite&&!window.THREE&&document.readyState==='loading'&&performance.now()-start<5000)await waitStep();
-  clearTimeout(offer);
-  links.firstElementChild.hidden=false;
-  links.hidden=true;quick.onclick=null;
-  enableAssets();
-  if(!hasStudio()){canvas.dataset.renderer='2d';return}
-  // A plain tray needs no cat. For a saved visit, wait for this specific coat.
-  if(game.visiting){
-    label.textContent=game.catName(game.visitor.kind)+' 正在赶来…';
-    while(hasStudio()&&studio.waitingForCat(game.visitor.kind)&&performance.now()-start<8000)await waitStep()
+  // A slow connection is not a failure. Only report missing assets once the
+  // document and its scripts have finished loading, or an import has failed.
+  function waitFor(event,ready,problem){
+    if(ready())return Promise.resolve();
+    return new Promise((resolve,reject)=>{
+      function finish(){
+        document.removeEventListener(event,finish);
+        window.removeEventListener('load',finish);
+        cancelWait=null;
+        if(lite||ready())resolve();else reject(Error(problem))
+      }
+      if(document.readyState==='complete'){finish();return}
+      cancelWait=finish;
+      document.addEventListener(event,finish);
+      window.addEventListener('load',finish)
+    })
   }
-  if(!hudReady&&art.src){
-    try{await timed(()=>art.decode(),350)}catch(e){}
-    enableAssets()
+  let problem='3D 场景加载失败，请重新加载或选择 2D。';
+  try{
+    label.textContent='正在搭建 3D 砂盆…';
+    await waitFor('litter3dready',()=>window.THREE,problem);
+    if(lite)return;
+    label.textContent='正在加载猫咪模型…';
+    canvas.dataset.catModel='loading';
+    problem='猫咪模型加载失败，请重新加载或选择 2D。';
+    await waitFor('littercatready',()=>window.LitterCat,problem);
+    if(lite)return;
+    const visitor=await Promise.race([importVisitor(window.THREE,window.LitterCat),manual]);
+    if(lite)return;
+    webTimings.cat=performance.now();
+    canvas.dataset.catModel='Cat2';
+    if(game.visiting){
+      const kind=game.visitor.kind;
+      label.textContent=game.catName(kind)+' 正在赶来…';
+      problem='猫咪毛色加载失败，请重新加载或选择 2D。';
+      if(kind>1)await waitFor('littercoatsready',()=>!window.LitterCat.pendingCoats,problem);
+      if(lite)return;
+      await Promise.race([visitor.prepare(kind),manual]);
+      if(lite)return
+    }
+    problem='无法启动 WebGL，请重新加载或选择 2D。';
+    studio=makeStudio(visitor);
+    if(!studio)throw Error(problem);
+    canvas.dataset.renderer='3d'
+  }catch(err){
+    clearTimeout(offer);
+    console.warn('3D startup',err);
+    canvas.dataset.renderer='error';
+    splash.reportFailure(problem);
+    await manual
+  }finally{
+    clearTimeout(offer);
+    links.firstElementChild.hidden=false;
+    links.hidden=true;quick.onclick=null;
+    hudReady=art.complete&&!!art.naturalWidth;
+    if(lite){
+      canvas.dataset.renderer='2d';
+      delete canvas.dataset.catModel
+    }
   }
-}
-function enableAssets(){
-  if(art.complete&&art.naturalWidth)hudReady=true;
-  if(studioAttempted||lite||!window.THREE)return;
-  studioAttempted=true;
-  startStudio()
-}
-function upgradeWhenIdle(){
-  if(hudReady&&(studioAttempted||lite))return;
-  if(panel||stroke||swap||(game.mode!=='aim'&&!game.visiting)||motion.arm)return;
-  enableAssets()
 }
 ;
 // The equipment panel stays open and continues to pause game input while typing.
@@ -3167,7 +3036,7 @@ function pause(){
   suspended=true;feedback.stop();wasLive=live||waiting;silence();notes.flush()
 }
 function resume(){
-  if(!suspended||!game||document.hidden)return;
+  if(!suspended||!game||document.hidden||(!host.xhs&&stageError))return;
   suspended=false;resetInput();game.arrive(nowGame(),!trial,!swap&&!panel);
   if(wasLive)toggleMotion()
 }
@@ -3202,7 +3071,7 @@ function frame(time){
       }
       if(time-wall>950){checkpoint();wall=time}
     }
-    if(!host.xhs)upgradeWhenIdle();
+    if(!host.xhs&&!hudReady&&art.complete&&art.naturalWidth)hudReady=true;
     // No need to composite a full WebGL surface at display rate while idle.
     const resting=!host.xhs&&hasStudio()&&game.mode==='aim'&&!swap&&!stroke&&!panel&&studio.resting();
     if(!resting||time-lastPaint>=72||!dt){repaint();lastPaint=time}
@@ -3221,7 +3090,8 @@ async function boot(){
   play(normal,false,!!loaded);
   if(!loaded&&notes.state==='ok')notes.change(normal);
   if(!host.xhs)await prepareWeb();
-  listen();repaint();document.getElementById('wait').style.display='none';
+  listen();repaint();
+  if(host.xhs||!stageError)document.getElementById('wait').style.display='none';
   if(!host.xhs)webTimings.first=performance.now();
   requestAnimationFrame(frame);if(host.automatic())toggleMotion()
 }

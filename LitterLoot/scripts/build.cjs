@@ -7,7 +7,7 @@ for(const target of targets){
   if(!['web','xhs'].includes(target))throw Error('Expected web or xhs');
   const folder='dist/'+target+'/',web=target==='web';
   fs.mkdirSync(folder,{recursive:true});
-  const scene=web?['scene/geometry','scene/cat','scene/studio','scene/litter','scene/visitor','scene/pour','scene/stage','view/honey','view/win','entry/web-boot','entry/cat-name']:[];
+  const scene=web?['scene/geometry','scene/studio','scene/litter','scene/visitor','scene/pour','scene/stage','view/honey','view/win','entry/web-boot','entry/cat-name']:[];
   const body=['core/game','core/storage','core/motion',...(web?['core/web-motion','core/web-match','view/web-controls']:[]),'platform/'+target,'platform/feedback','view/paint','view/room','view/action','view/hud','view/sheet',...scene,'entry/app','entry/input']
     .map(name=>from(name+'.js')).join('\n;\n').replace(/\?(\.\d)/g,'? $1');
   const webNames=web?'const catTypes='+JSON.stringify(require('./cat-pack.cjs').catTypes)+';\n':'';

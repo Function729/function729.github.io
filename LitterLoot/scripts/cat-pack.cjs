@@ -106,9 +106,9 @@ function catBundle(){
   // separate JS distribution still works with the same six deployed files.
   const first={},rest={};
   for(const [name,url] of Object.entries(mobile))(name===catTypes[1]?first:rest)[name]=url;
-  const rig="if(window.THREE && !/[?&]lite=1(?:&|$)/.test(location.search)){\n"+
+  const rig="if(window.THREE && document.getElementById('game').dataset.renderer!=='2d' && !/[?&]lite=1(?:&|$)/.test(location.search)){\n"+
     make(first)+"window.LitterCat.pendingCoats=true;document.dispatchEvent(new Event('littercatready'));\n}\n";
-  const coats="if(window.LitterCat){Object.assign(window.LitterCat.skins,"+JSON.stringify(rest)+");window.LitterCat.pendingCoats=false;}\n";
+  const coats="if(window.LitterCat){Object.assign(window.LitterCat.skins,"+JSON.stringify(rest)+");window.LitterCat.pendingCoats=false;document.dispatchEvent(new Event('littercoatsready'));}\n";
   return {parts:[rig,coats],payload:make(original)};
 }
 module.exports={catAsset,catBundle,catTypes,cachePath};

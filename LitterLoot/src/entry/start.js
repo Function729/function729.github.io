@@ -1,11 +1,12 @@
 (function(){
   var box=document.getElementById('wait'), label=box.querySelector('small');
-  var timer=setTimeout(function(){show('加载较慢，可以继续等待或重新加载。')},8000);
+  var timer=setTimeout(function(){show(box.dataset.started?'正在等待 3D 资源，可以继续等或选择 2D。':'加载较慢，可以继续等待或重新加载。')},8000);
   function show(message){
     if(box.style.display==='none')return;
     clearTimeout(timer);
     label.textContent=message;
     box.querySelector('div').hidden=false;
+    box.querySelector('a:first-child').hidden=false;
     box.querySelector('a:last-child').hidden=!box.dataset.started;
   }
   window.addEventListener('error',function(e){

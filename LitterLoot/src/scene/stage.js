@@ -1,6 +1,6 @@
 // Render the playfield in 3D, then composite the UI at the native text resolution.
 let studio=null,stageError='';
-function makeStudio(){
+function makeStudio(imported){
   const T=window.THREE;
   const surface=document.createElement('canvas');
   const options={alpha:true,antialias:true,depth:true,preserveDrawingBuffer:true,powerPreference:'low-power'};
@@ -14,11 +14,6 @@ function makeStudio(){
   const env=furnish(T,scene,tools);
   const grip=group(scene),toolshed=[scoop(grip,false),scoop(grip,true)];
   const sand=litterField(T,scene,tools,grip),ring=marker(scene);
-  const cats=[];
-  function kitty(i){
-    const k=i===0?0:1;
-    return cats[k]||(cats[k]=makeCat(T,scene,tools,k))
-  }
   const objects=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(grip,k)));
   const falling=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(scene,k)));
   const xOf=a=>(a.x-.5)*7.66,zOf=a=>(a.y-.5)*7.174;
@@ -111,27 +106,14 @@ function makeStudio(){
       ring.scale.setScalar((m.p.gear[1]?1.21:1.015)*(1+.023*Math.sin(clock*4)));
     }
   }
-  let lastRake=-1,imported=null;
-  let unavailable=false;
-  function waitingForCat(kind){
-    return imported?!imported.ready(kind):!unavailable
-  }
-  function failedVisitor(){
-    if(!imported){unavailable=true;canvas.dataset.catModel='fallback'}
-  }
-  async function installVisitor(){
-    try{
-      imported=await importVisitor(T,window.LitterCat);
-      imported.live.root.visible=false;scene.add(imported.live.root);
-      for(const key of icons.keys())if(key.startsWith('cat-'))icons.delete(key);
-      webTimings.cat=performance.now();
-      canvas.dataset.catModel='Cat2';lastKey=''
-    }catch(err){failedVisitor();console.warn('Cat2 unavailable',err)}
-  }
+  let lastRake=-1;
+  const rig=imported.live;
+  rig.root.visible=false;
+  scene.add(rig.root);
+  function waitingForCat(kind){return !imported.ready(kind)}
   function showVisitor(m){
     grip.visible=!m.visiting;
-    for(const c of cats)if(c)c.root.visible=false;
-    if(imported)imported.live.root.visible=false;
+    rig.root.visible=false;
     sand.pit.set(0,0,0);env.bed.position.y=-.27;
     if(!m.visiting){
       lastRake=-1;
@@ -139,9 +121,8 @@ function makeStudio(){
       return
     }
     const visit=m.visitor;
-    if(waitingForCat(visit.kind))return;
-    const rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
-    const cat=rig||kitty(visit.kind),obj=cat.root;
+    if(!rig.wear(visit.kind))return;
+    const obj=rig.root;
     const pile=visitTarget(m);
     const px=xOf(pile),pz=zOf(pile),t=m.age;
     const side=px>0?-1:1;
@@ -158,8 +139,7 @@ function makeStudio(){
     const dx=Math.sin(facing),dz=Math.cos(facing);
     // Cat2 front paw, toilet and lowered nose markers sit about 0.13,
     // -0.18 and 0.225 metres from the rig centre along local Z.
-    const reach=rig?1.26+.33*h.pivot+.30*h.stride+.94*h.look:
-      2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
+    const reach=1.26+.33*h.pivot+.30*h.stride+.94*h.look;
     const arc=.57*side*h.stride;
     const x=px-dx*reach+dz*arc,z=pz-dz*reach-dx*arc;
     const departure=-side*1.65*ease((t-12.23)/.78);
@@ -170,15 +150,10 @@ function makeStudio(){
       .028+1.58*leap,z-8*dz*approach+Math.cos(angle)*8.6*leave);
     const size=1-ease((approach+leave-.82)/.18);
     obj.visible=size>.001;
-    obj.scale.setScalar((rig?9:.84)*Math.max(.001,size));
-    const working=ease((t-.88)/.32)*(1-ease((t-3.01)/.32))+ease((t-8.69)/.32)*(1-ease((t-10.66)/.32));
-    const glance=Math.sin(pi*ease((t-10.62)/.78));
-    const walk=Math.max(leap,h.stride,Math.sin(pi*h.look)*.73);
-    if(rig){
-      const clip=rig.sample(t);
-      if(canvas.dataset.catSkin!==catTypes[visit.kind])canvas.dataset.catSkin=catTypes[visit.kind];
-      if(canvas.dataset.catClip!==clip)canvas.dataset.catClip=clip
-    }else cat.pose(t,side,walk,h.down,h.scratch,h.paw,h.sniff,working,glance);
+    obj.scale.setScalar(9*Math.max(.001,size));
+    const clip=rig.sample(t);
+    if(canvas.dataset.catSkin!==catTypes[visit.kind])canvas.dataset.catSkin=catTypes[visit.kind];
+    if(canvas.dataset.catClip!==clip)canvas.dataset.catClip=clip;
     sand.aim.set(obj.position.x,-1,obj.position.z);
     sand.pit.set(px,h.pit,pz);env.bed.position.y-=.43*h.pit;
     if(visit.id&&t>6.72&&h.cover<3.75){
@@ -192,7 +167,7 @@ function makeStudio(){
       lastRake=Math.floor(action);
       const sign=h.cover>0?1:-1,sideStep=(h.paw?1:-1)*.3;
       const origin=v(px+dz*sideStep-dx*(sign>0?.73:.08),.15,pz-dx*sideStep-dz*(sign>0?.73:.08));
-      const paw=rig&&rig.markers[h.paw?'PawTip.R':'PawTip.L'];
+      const paw=rig.markers[h.paw?'PawTip.R':'PawTip.L'];
       if(paw){paw.getWorldPosition(origin);origin.y=.15}
       sand.spray(25,0,m.p.gear[0],origin,v(dx*sign*3.05,0,dz*sign*3.05))
     }
@@ -287,22 +262,17 @@ function makeStudio(){
     }
     g.drawImage(surface,0,0,W,H)
   }
-  surface.addEventListener('webglcontextlost',e=>{e.preventDefault();stageError='3D 画面暂不可用';canvas.dataset.renderer='2d'});
-  surface.addEventListener('webglcontextrestored',()=>{stageError='';lastKey='';canvas.dataset.renderer='3d'});
+  surface.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    interruptStudio('3D 画面暂时中断，正在等待恢复…')
+  });
+  surface.addEventListener('webglcontextrestored',()=>{
+    if(lite||!stageError)return;
+    stageError='';lastKey='';canvas.dataset.renderer='3d';
+    splash.style.display='none';resume()
+  });
   const resting=()=>!following&&armAmount<.01&&!pressure()&&!spill.length&&!sand.flying.length;
   const icons=new Map();
-  canvas.dataset.catModel='loading';
-  if(window.LitterCat)installVisitor();
-  else{
-    document.addEventListener('littercatready',installVisitor,{once:true});
-    if(document.readyState==='complete')failedVisitor();
-    else window.addEventListener('load',()=>{if(!window.LitterCat)failedVisitor()},{once:true})
-  }
-  // A failed or interrupted download must never leave a visitor hidden forever.
-  setTimeout(()=>{
-    if(!imported)failedVisitor();
-    if(window.LitterCat&&window.LitterCat.pendingCoats)window.LitterCat.pendingCoats=false
-  },15000);
   // Render each preview once in a corner of the same offscreen surface.
   // The full playfield has already been composited under the menu.
   function thumb(kind,idx){
@@ -319,15 +289,9 @@ function makeStudio(){
       model.rotation.set(0,0,0);model.scale.setScalar(1);
       if(idx===3)angle=1.12
     }else if(kind==='cat'){
-      if(imported){
-        model=imported.preview(idx);
-        if(!model)return null;
-        angle=.24;yaw=.43;
-      }else{
-        kitty(idx).pose(0,1,0,0,0);
-        model=kitty(idx).root.clone();model.position.set(0,0,0);
-        model.rotation.set(0,0,0);model.scale.setScalar(1);angle=.50;yaw=.81;
-      }
+      model=imported.preview(idx);
+      if(!model)return null;
+      angle=.24;yaw=.43;
     }else if(kind==='scoop'){
       model=toolshed[idx].clone();angle=1.11;yaw=.65
     }else if(kind==='tray'){
@@ -361,14 +325,20 @@ function makeStudio(){
   }
   return {draw,step,dispatch,toPoint,resting,thumb,waitingForCat}
 }
-function startStudio(){
-  try{studio=makeStudio()}catch(err){console.warn('3D initialisation',err)}
-  canvas.dataset.renderer=studio?'3d':'2d'
+function hasStudio(){return !!studio&&!stageError&&!lite}
+function interruptStudio(message){
+  if(lite||stageError)return;
+  stageError=message;
+  pause();
+  canvas.dataset.renderer='error';
+  splash.style.display='';
+  splash.reportFailure(message)
 }
-function hasStudio(){return !!studio&&!stageError}
 function worldView(){
-  if(hasStudio()){
-    try{studio.draw(game);return}catch(err){stageError='降级为简化画面';canvas.dataset.renderer='2d';console.warn('3D fallback',err)}
+  if(lite){picture();return}
+  if(stageError)return;
+  try{studio.draw(game)}catch(err){
+    console.warn('3D render',err);
+    interruptStudio('3D 画面绘制失败，请重新加载或选择 2D。')
   }
-  picture()
 }

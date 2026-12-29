@@ -10,7 +10,10 @@ function honeyLayout(){
 function previewModel(kind,idx,x,y,size){
   if(!hasStudio())return false;
   let img;
-  try{img=studio.thumb(kind,idx)}catch(_){return false}
+  try{img=studio.thumb(kind,idx)}catch(_){
+    if(kind!=='cat')return false;
+    txt('暂无预览',x,y,14,cocoa);return true
+  }
   if(!img){txt(kind==='cat'?'加载中…':'…',x,y,14,cocoa);return true}
   g.save();g.shadowColor='#77391450';g.shadowBlur=6*U*density;g.shadowOffsetY=5*U*density;
   g.drawImage(img,x-size/2,y-size/2,size,size);g.restore();

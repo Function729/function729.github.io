@@ -164,7 +164,7 @@ function pause(){
   suspended=true;feedback.stop();wasLive=live||waiting;silence();notes.flush()
 }
 function resume(){
-  if(!suspended||!game||document.hidden)return;
+  if(!suspended||!game||document.hidden||(!host.xhs&&stageError))return;
   suspended=false;resetInput();game.arrive(nowGame(),!trial,!swap&&!panel);
   if(wasLive)toggleMotion()
 }
@@ -199,7 +199,7 @@ function frame(time){
       }
       if(time-wall>950){checkpoint();wall=time}
     }
-    if(!host.xhs)upgradeWhenIdle();
+    if(!host.xhs&&!hudReady&&art.complete&&art.naturalWidth)hudReady=true;
     // No need to composite a full WebGL surface at display rate while idle.
     const resting=!host.xhs&&hasStudio()&&game.mode==='aim'&&!swap&&!stroke&&!panel&&studio.resting();
     if(!resting||time-lastPaint>=72||!dt){repaint();lastPaint=time}
@@ -218,7 +218,8 @@ async function boot(){
   play(normal,false,!!loaded);
   if(!loaded&&notes.state==='ok')notes.change(normal);
   if(!host.xhs)await prepareWeb();
-  listen();repaint();document.getElementById('wait').style.display='none';
+  listen();repaint();
+  if(host.xhs||!stageError)document.getElementById('wait').style.display='none';
   if(!host.xhs)webTimings.first=performance.now();
   requestAnimationFrame(frame);if(host.automatic())toggleMotion()
 }

@@ -44,7 +44,7 @@ async function importVisitor(T,pack){
   const clips=new Map(gltf.animations.map(a=>[a.name,a]));
   // One live rig and one for the menu. Keep the active coat and the last
   // few viewed ones, instead of allocating 14 skeletons and 14 GPU textures.
-  const cache=new Map(),pending=new Set(),loader=new T.TextureLoader();
+  const cache=new Map(),pending=new Map(),loader=new T.TextureLoader();
   function texture(kind){
     const src=pack.skins[catTypes[kind]];
     if(!src)return kind>1&&pack.pendingCoats?undefined:null;
@@ -52,8 +52,7 @@ async function importVisitor(T,pack){
       const map=cache.get(kind);cache.delete(kind);cache.set(kind,map);return map
     }
     if(!pending.has(kind)){
-      pending.add(kind);
-      loader.loadAsync(src).then(map=>{
+      const loading=loader.loadAsync(src).then(map=>{
         map.flipY=false;map.colorSpace=T.SRGBColorSpace;
         return map
       }).catch(err=>{console.warn('Cat skin',catTypes[kind],err);return null}).then(map=>{
@@ -63,7 +62,8 @@ async function importVisitor(T,pack){
           if(id===live.kind)continue;
           cache.delete(id);if(old)old.dispose()
         }
-      })
+      });
+      pending.set(kind,loading)
     }
     return undefined
   }
@@ -116,5 +116,9 @@ async function importVisitor(T,pack){
   }
   const live=create(),portrait=create();
   portrait.sample(1.10);
-  return {live,ready:i=>texture(i)!==undefined,preview(i){return portrait.wear(i)?portrait.root:null}}
+  async function prepare(kind){
+    if(texture(kind)===undefined)await pending.get(kind);
+    if(kind!==0&&!cache.get(kind))throw Error('猫咪毛色加载失败，请重试。')
+  }
+  return {live,prepare,ready:i=>texture(i)!==undefined,preview(i){return portrait.wear(i)?portrait.root:null}}
 }
