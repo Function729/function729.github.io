@@ -22,6 +22,9 @@ function beep(hz,duration){
   }catch(e){}
 }
 function event(name,data){
+  if(name==='contact'||name==='sand'||name==='drop'||name==='paid'){
+    feedback.pulse(name,vibrationOn(),!suspended&&!document.hidden)
+  }
   if(!host.xhs&&hasStudio())studio.dispatch(name,data);
   if(name==='phase'){
     stroke=null;
@@ -32,7 +35,7 @@ function event(name,data){
   if(name==='save'&&!trial&&game.p===normal)notes.change(normal);
   if(name==='hint')toast(data);
   if(name==='visit')toast('猫咪来过啦，新增 '+data+' 团');
-  if(name==='catLeft')toast(catTypes[data.kind]+(data.id?'上完啦，试试这一团':'走啦，砂盆已经满了'));
+  if(name==='catLeft')toast(game.catName(data.kind)+(data.id?'上完啦，试试这一团':'走啦，砂盆已经满了'));
   if(name==='fed')toast(data?'吃饱啦，提前约 '+Math.ceil(data/min)+' 分钟':'吃饱啦，已经快来了');
   if(name==='scoop'){until=0;beep(255,.16)}
   if(name==='sand'){
@@ -42,11 +45,11 @@ function event(name,data){
   if(name==='found'){
     gleam=1.5;
     const prefix=until>clock&&notice.indexOf('新发现')===0?notice+'、':'新发现  ·  ';
-    toast(prefix+data.join('、')+(game.invitation?' · 可领养三花':''),2.45);game.invitation=false;beep(1030,.23)}
+    toast(prefix+data.join('、')+(game.invitation?' · 可领养新猫咪':''),2.45);game.invitation=false;beep(1030,.23)}
   if(name==='pour')beep(312,.21);
   if(name==='paid'){
     if(!host.xhs&&game.results&&game.results.length){
-      game.receipt={...data,opened:clock};
+      game.receipt=Object.assign({},data,{opened:clock});
       panel='win';until=0;stroke=null;motion.clear();hits=[];beep(925,.21);
       return
     }
@@ -75,7 +78,12 @@ function play(p,relax,opening=false){
   openPanel('',opening)
 }
 function startTrial(kind){
-  offset=0;trial=preset(Date.now(),kind);play(trial,false);toast('试验盆 · 不保存进度')
+  offset=0;trial=preset(Date.now(),kind);
+  if(!host.xhs&&kind==='empty'){
+    trial.adopted={};
+    for(let i=2;i<catTypes.length;i++)trial.adopted[i]=true
+  }
+  play(trial,false);toast('试验盆 · 不保存进度')
 }
 function leaveTrial(){trial=null;offset=0;play(normal,false);toast('已回到日常砂盆')}
 function advance(minutes){
@@ -112,7 +120,12 @@ async function toggleMotion(){
         const t=motion.stats;
         motion.stats={rate:Math.round(1000/Math.max(1,lastData-(t.stamp||lastData-60))),stamp:lastData,
           linear:frame.ax!=null,x:frame.x,y:frame.y};
-      }else if(!panel&&!stroke&&!swap)motion.frame(frame,lastData)
+      }else if(!panel&&!stroke&&!swap){
+        if(game.mode==='sift'&&frame.ax!=null&&feedback.ignoreAcceleration()){
+          frame.ax=frame.ay=frame.az=0
+        }
+        motion.frame(frame,lastData)
+      }
     });
     if(id!==token){disconnect(off);return}
     stop=off;lastData=performance.now()
@@ -148,7 +161,7 @@ function repaint(){
 }
 function pause(){
   if(suspended||!game)return;
-  suspended=true;wasLive=live||waiting;silence();notes.flush()
+  suspended=true;feedback.stop();wasLive=live||waiting;silence();notes.flush()
 }
 function resume(){
   if(!suspended||!game||document.hidden)return;

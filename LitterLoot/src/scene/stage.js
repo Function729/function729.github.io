@@ -15,14 +15,18 @@ function makeStudio(){
   const grip=group(scene),toolshed=[scoop(grip,false),scoop(grip,true)];
   const sand=litterField(T,scene,tools,grip),ring=marker(scene);
   const cats=[];
-  const kitty=i=>cats[i]||(cats[i]=makeCat(T,scene,tools,i));
+  function kitty(i){
+    const k=i===0?0:1;
+    return cats[k]||(cats[k]=makeCat(T,scene,tools,k))
+  }
   const objects=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(grip,k)));
   const falling=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(scene,k)));
   const xOf=a=>(a.x-.5)*7.66,zOf=a=>(a.y-.5)*7.174;
   const ray=new T.Raycaster(),plane=new T.Plane(v(0,1,0),0);
   let scale=40,offset=14,lastSize='',lastTime=0,lastKey='',active,quality=1,slow=0;
   let spill=[],lastPose,armAmount=0,digFrom=0,following=false;
-  const flights=[];
+  const pourGuide3D=pourGuide(T,objects[0]);
+  let startRoll=0;
   const pressure=()=>game.mode==='aim'&&motion.dipStart?clamp(motion.digAngle*180/(pi*motion.dip),0,1):0;
   const toPoint=q=>{
     ray.setFromCamera(new T.Vector2(q.x*2/W-1,1-q.y*2/H),camera);
@@ -60,7 +64,7 @@ function makeStudio(){
     camera.updateMatrixWorld();
   }
   function dispatch(name,data){
-    if(name==='pour')flights.length=0;
+    if(name==='pour')startRoll=game.tilt;
     if(name==='scoop')digFrom=armAmount;
     if(name==='sand')sand.spray(Math.round(14+data.off*203),data.dir,data.crystal);
     if(name==='drop'){
@@ -107,13 +111,27 @@ function makeStudio(){
       ring.scale.setScalar((m.p.gear[1]?1.21:1.015)*(1+.023*Math.sin(clock*4)));
     }
   }
-  let lastRake=-1;
+  let lastRake=-1,imported=null;
+  async function installVisitor(){
+    try{
+      imported=await importVisitor(T,window.LitterCat);
+      imported.live.root.visible=false;scene.add(imported.live.root);
+      for(const key of icons.keys())if(key.startsWith('cat-'))icons.delete(key);
+      canvas.dataset.catModel='Cat2';lastKey=''
+    }catch(err){console.warn('Cat2 unavailable',err)}
+  }
   function showVisitor(m){
     grip.visible=!m.visiting;
     for(const c of cats)if(c)c.root.visible=false;
+    if(imported)imported.live.root.visible=false;
     sand.pit.set(0,0,0);env.bed.position.y=-.27;
-    if(!m.visiting){lastRake=-1;return}
-    const visit=m.visitor,cat=kitty(visit.kind),obj=cat.root;
+    if(!m.visiting){
+      lastRake=-1;
+      if(canvas.dataset.catClip){delete canvas.dataset.catClip;delete canvas.dataset.catSkin}
+      return
+    }
+    const visit=m.visitor,rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
+    const cat=rig||kitty(visit.kind),obj=cat.root;
     const pile=visitTarget(m);
     const px=xOf(pile),pz=zOf(pile),t=m.age;
     const side=px>0?-1:1;
@@ -128,7 +146,10 @@ function makeStudio(){
     const profile=1.12+.47*ease((-pz-1.05)/1.65);
     const facing=mix(start+orbit,-side*profile,h.look);
     const dx=Math.sin(facing),dz=Math.cos(facing);
-    const reach=2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
+    // Cat2 front paw, toilet and lowered nose markers sit about 0.13,
+    // -0.18 and 0.225 metres from the rig centre along local Z.
+    const reach=rig?1.26+.33*h.pivot+.30*h.stride+.94*h.look:
+      2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
     const arc=.57*side*h.stride;
     const x=px-dx*reach+dz*arc,z=pz-dz*reach-dx*arc;
     const departure=-side*1.65*ease((t-12.23)/.78);
@@ -137,11 +158,17 @@ function makeStudio(){
     obj.rotation.y=angle;
     obj.position.set(x-8*dx*approach+Math.sin(angle)*8.6*leave,
       .028+1.58*leap,z-8*dz*approach+Math.cos(angle)*8.6*leave);
-    obj.scale.setScalar(.84*(1-ease((approach+leave-.82)/.18)));
+    const size=1-ease((approach+leave-.82)/.18);
+    obj.visible=size>.001;
+    obj.scale.setScalar((rig?9:.84)*Math.max(.001,size));
     const working=ease((t-.88)/.32)*(1-ease((t-3.01)/.32))+ease((t-8.69)/.32)*(1-ease((t-10.66)/.32));
     const glance=Math.sin(pi*ease((t-10.62)/.78));
     const walk=Math.max(leap,h.stride,Math.sin(pi*h.look)*.73);
-    cat.pose(t,side,walk,h.down,h.scratch,h.paw,h.sniff,working,glance);
+    if(rig){
+      const clip=rig.sample(t);
+      if(canvas.dataset.catSkin!==catTypes[visit.kind])canvas.dataset.catSkin=catTypes[visit.kind];
+      if(canvas.dataset.catClip!==clip)canvas.dataset.catClip=clip
+    }else cat.pose(t,side,walk,h.down,h.scratch,h.paw,h.sniff,working,glance);
     sand.aim.set(obj.position.x,-1,obj.position.z);
     sand.pit.set(px,h.pit,pz);env.bed.position.y-=.43*h.pit;
     if(visit.id&&t>6.72&&h.cover<3.75){
@@ -155,6 +182,8 @@ function makeStudio(){
       lastRake=Math.floor(action);
       const sign=h.cover>0?1:-1,sideStep=(h.paw?1:-1)*.3;
       const origin=v(px+dz*sideStep-dx*(sign>0?.73:.08),.15,pz-dx*sideStep-dz*(sign>0?.73:.08));
+      const paw=rig&&rig.markers[h.paw?'PawTip.R':'PawTip.L'];
+      if(paw){paw.getWorldPosition(origin);origin.y=.15}
       sand.spray(25,0,m.p.gear[0],origin,v(dx*sign*3.05,0,dz*sign*3.05))
     }
   }
@@ -171,9 +200,10 @@ function makeStudio(){
     const bite=dig?ease((progress-.32)/.29):0;
     const pitch=.026-1.075*press*(1-bite);
     const up=aiming?0:dig?ease((progress-.48)/.52):back?1-ease(t/.55):1;
-    const turn=m.turn,shake=m.wobble;
-    const spin=pour?ease(t/.43):0;
-    const tipAngle=tip?m.tilt:pour?mix(m.tilt,1.58*m.side,spin):back?m.side*1.58*up:0;
+    const turn=m.turn,shake=tip||pour||back?0:m.wobble;
+    const tipAngle=tip?m.tilt:pour?mix(startRoll,pi*.5*m.side,ease(t/.33)):back?m.side*pi*.5*up:0;
+    const lean=ease(Math.abs(tipAngle)/(pi*.5));
+    const clear=lean?pourGuide3D.clearance(m):0;
     const shakeX=shake*.59;
     let targetX=overX,targetZ=overZ;
     if(!lastPose){lastPose={x:targetX,z:targetZ}}
@@ -193,11 +223,17 @@ function makeStudio(){
     let z=mix(mix(targetZ,b+.88*tiltReach-.17*bite,press),.09+.11*turn,up);
     let y=mix(height-1.16*Math.sin(pitch)*press+.23*Math.sin(pi*up),3.39+.34*turn+.08*Math.abs(shake),up);
     if(swap){const k=ease(Math.min(1.12-swap,swap)*6);x+=5*k;z+=2*k}
-    const yaw=mix(.487*direction,.14+.37*turn,up)+shake*.065;
-    grip.position.set(x+turn*offset,y,z);
-    grip.rotation.set(mix(pitch,.082,up),yaw,-tipAngle+shake*.135,'YXZ');
-    // Raising a near-field object increases its apparent size in perspective.
+    // Centre the handle during the pan, then swing it out of the landing lane.
+    const yaw=mix(.487*direction,.14*(1-turn),up)+shake*.065-
+      Math.sign(tipAngle)*(m.hand.length>1?.38:.24)*lean;
     grip.scale.setScalar(1+up*.20+.095*wide);
+    // Move opposite the downhill side, in the blade's own yaw plane. At
+    // full tilt the release lane runs through the centre of the opening.
+    const shift=Math.sign(tipAngle)*lean*clear*grip.scale.x;
+    x+=.14*lean-shift*Math.cos(yaw);
+    z+=-.20*lean+shift*Math.sin(yaw);
+    grip.position.set(x+turn*offset,y+.18*lean,z);
+    grip.rotation.set(mix(pitch,.082,up)*(1-lean),yaw,-tipAngle+shake*.135,'YXZ');
     grip.updateMatrixWorld(true);sand.aim.copy(grip.position);
     const carried=!aiming&&!back&&!m.released&&(!dig||progress>.43);
     const heap=carried?m.dust*(dig?ease((progress-.43)/.245):1):0;
@@ -208,33 +244,14 @@ function makeStudio(){
       const idx=slot.slot;
       const px=m.startN>1?[-.57,.57,0][idx]:0,pz=m.startN>2?(idx===2?.46:-.45):0;
       const reveal=ease((slot.threshold+.38-m.dust)/.38);
-      const slide=ease((t-.045-idx*.018)/.235);
-      const size=(m.startN===1?1.51:1.02)*reveal*mix(.84,1.12,((slot.a.mm||70)-20)/100);
+      const size=pourGuide3D.sizeOf(m,slot)*reveal;
       if(size<.01)continue;
       const obj=objects[idx][slot.a.k];
-      // Roll over the downhill rail, then keep that world transform on release.
-      const release=t-.28-idx*.018;
-      const across=pour?mix(px,m.side*1.19,slide):px+m.roll*shake*.39;
-      const lift=pour?ease((slide-.36)/.64)*(wide?.96:.66):0;
-      obj.position.set(across,.053+lift-(1-reveal)*.26,pz);
+      obj.visible=true;
+      obj.position.set(px+m.roll*shake*.39,.053-(1-reveal)*.26,pz);
       obj.scale.setScalar(size);
-      obj.rotation.set(0,-yaw,-shake*.15-(pour?m.side*slide*.67:0));
-      if(!pour||release<0)obj.visible=true;
-      else{
-        if(!flights[idx]){
-          flights[idx]={origin:obj.getWorldPosition(v()),rot:obj.getWorldQuaternion(new T.Quaternion()),time:t}
-        }
-        const fly=flights[idx],free=falling[idx][slot.a.k];
-        const f=clamp((t-fly.time)/Math.max(.12,.60-fly.time),0,1);
-        free.visible=true;
-        free.position.copy(fly.origin);
-        free.position.x+=m.side*.96*f;
-        free.position.y-=.79*f+Math.max(0,fly.origin.y+.06)*f*f;
-        free.position.z+=.46*f;
-        free.quaternion.copy(fly.rot);
-        free.rotateX(1.4*f);free.rotateZ(-m.side*2.5*f);
-        free.scale.setScalar(grip.scale.x*size)
-      }
+      obj.rotation.set(0,-yaw,-shake*.15);
+      if(pour)pourGuide3D.release(m,slot,grip,obj,falling[idx][slot.a.k],clear)
     }
     spill.slice(0,3).forEach((s,i)=>{
       const obj=falling[i][s.a.k],v=clamp(s.t/.44,0,1);
@@ -264,12 +281,15 @@ function makeStudio(){
   surface.addEventListener('webglcontextrestored',()=>{stageError='';lastKey='';canvas.dataset.renderer='3d'});
   const resting=()=>!following&&armAmount<.01&&!pressure()&&!spill.length&&!sand.flying.length;
   const icons=new Map();
+  canvas.dataset.catModel='fallback';
+  if(window.LitterCat)installVisitor();
+  else document.addEventListener('littercatready',installVisitor,{once:true});
   // Render each preview once in a corner of the same offscreen surface.
   // The full playfield has already been composited under the menu.
   function thumb(kind,idx){
     const key=kind+'-'+idx;
     if(icons.has(key))return icons.get(key);
-    const n=Math.min(384,surface.width,surface.height);
+    const n=Math.min(kind==='cat'?224:384,surface.width,surface.height);
     const preview=new T.Scene();
     for(const obj of scene.children)if(obj.isLight)preview.add(obj.clone());
     const root=group(preview);
@@ -279,9 +299,15 @@ function makeStudio(){
       model.rotation.set(0,0,0);model.scale.setScalar(1);
       if(idx===3)angle=1.12
     }else if(kind==='cat'){
-      kitty(idx).pose(0,1,0,0,0);
-      model=kitty(idx).root.clone();model.position.set(0,0,0);
-      model.rotation.set(0,0,0);model.scale.setScalar(1);angle=.50;yaw=.81;
+      if(imported){
+        model=imported.preview(idx);
+        if(!model)return null;
+        angle=.24;yaw=.43;
+      }else{
+        kitty(idx).pose(0,1,0,0,0);
+        model=kitty(idx).root.clone();model.position.set(0,0,0);
+        model.rotation.set(0,0,0);model.scale.setScalar(1);angle=.50;yaw=.81;
+      }
     }else if(kind==='scoop'){
       model=toolshed[idx].clone();angle=1.11;yaw=.65
     }else if(kind==='tray'){
@@ -292,6 +318,7 @@ function makeStudio(){
     }else model=sand.swatch(idx);
     model.visible=true;root.add(model);
     root.rotation.set(angle,yaw,0);
+    root.updateMatrixWorld(true);
     const bounds=new T.Box3().setFromObject(root,true);
     const centre=bounds.getCenter(v()),extent=bounds.getSize(v());
     const s=Math.max(extent.x,extent.y)*.53;

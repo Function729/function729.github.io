@@ -24,6 +24,9 @@ function combine(old,session){
     if(session.gear[i]&&i>0)old.gear[i]=1;
   }
   old.first=old.first&&session.first;
+  if(session.catNames)old.catNames=Object.assign({},old.catNames,session.catNames);
+  if(session.adopted)old.adopted=Object.assign({},old.adopted,session.adopted);
+  if(typeof session.haptics==='boolean')old.haptics=session.haptics;
   if(Array.isArray(session.best)){
     old.best=old.count.map((_,i)=>Math.max(Number(old.best&&old.best[i])||0,session.best[i]||0))
   }

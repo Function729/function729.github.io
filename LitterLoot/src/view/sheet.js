@@ -1,6 +1,7 @@
 
 const gearNames=[sands,['轻巧浅铲','深斗大铲'],['薄荷绿','樱花粉'],['小橘','三花']];
 const perks=[['漏砂快 · 偶遇黄金便便','漏砂慢 · 偶遇爱心尿团'],['容量 1 团 · 快速筛砂','容量 3 团 · 稳定但较慢'],['薄荷色的猫砂盆','樱花色的猫砂盆'],['爱打盹的小橘猫','好奇的三花猫']];
+let adoptionPage=0;
 function sample(i,v,x,y,k){
   if(!host.xhs&&previewModel(['sand','scoop','tray','cat'][i],v,x,y,k*112))return;
   at(x,y,k);
@@ -56,16 +57,28 @@ function sheet(){
     row('返回图鉴',445,()=>openPanel('book'))
   }else if(panel==='gear'){
     tabs(['猫砂','砂铲','砂盆',host.xhs?'猫咪':'领养'],tab,i=>{tab=i});
-    for(let i=0;i<2;i++){
-      const cy=y+206+i*143,known=!i||p.owned[tab];
+    const catSlot=tab===3&&!host.xhs;
+    const choices=catSlot?(game.relax?game.family:catTypes.map((_,i)=>i)):[0,1];
+    const pages=Math.ceil(choices.length/2);
+    if(catSlot)adoptionPage=Math.min(adoptionPage,pages-1);
+    const start=catSlot?2*adoptionPage:0;
+    for(let j=0;j<2&&start+j<choices.length;j++){
+      const i=choices[start+j],cy=y+206+j*143,known=catSlot?game.ownsCat(i):!i||p.owned[tab];
       badge(C,cy,303,124,'#fffcf1',16);
       if(known||!game.relax)sample(tab,i,C-92,cy,.91);else txt('?',C-92,cy,38);
-      txt(known||!game.relax?gearNames[tab][i]:'未解锁',C+47,cy-36,18);
-      txt(known||!game.relax?perks[tab][i]:'先在日常中解锁',C+47,cy-9,13,cocoa,600,'center',184);
-      if(tab===3&&!host.xhs){
-        const ready=!game.relax&&game.canAdopt;
-        const label=known?'已领养':ready?'领养三花':game.relax?'日常领养':'发现 2 种后领养';
-        button(label,C+46,cy+29,146,35,()=>toast(game.equip(3,i,nowGame())),known?'dim':ready?'hot':'',14);
+      const name=catSlot?game.catName(i):gearNames[tab][i];
+      txt(known||!game.relax?name:'未解锁',C+47,cy-36,18,ink,750,'center',184);
+      const perk=catSlot?(name!==catTypes[i]?'毛色 · '+catTypes[i]:known?'家里的一员':game.canAdopt?'免费领养':'等待领养'):perks[tab][i];
+      txt(known||!game.relax?perk:'先在日常中解锁',C+47,cy-9,13,cocoa,600,'center',184);
+      if(catSlot){
+        if(known){
+          txt('已领养',C+1,cy+29,14,teal);
+          button('改名',C+81,cy+29,78,36,()=>editCatName(i),game.relax?'dim':'tea',15);
+        }else{
+          const ready=!game.relax&&game.canAdopt;
+          const label=ready?'领养'+catTypes[i]:game.relax?'日常领养':'发现 2 种后领养';
+          button(label,C+46,cy+29,154,35,()=>toast(game.equip(3,i,nowGame())),ready?'hot':'',14);
+        }
         continue
       }
       const using=p.gear[tab]===i;
@@ -75,12 +88,19 @@ function sheet(){
         if(msg)toast(msg);else{openPanel('');toast('已换上'+gearNames[tab][i])}
       },using?'dim':known?'tea':'hot',14)
     }
-    if(tab===3&&!host.xhs)line(p.owned[3]?'小橘和三花都会随机来上厕所':'免费领养，猫咪会随机来上厕所',456);
+    if(catSlot){
+      if(pages>1){
+        button('上一页',C-106,y+449,86,38,()=>{adoptionPage=(adoptionPage+pages-1)%pages},'',14);
+        button('下一页',C+106,y+449,86,38,()=>{adoptionPage=(adoptionPage+1)%pages},'tea',14);
+        line((adoptionPage+1)+' / '+pages,441,16,ink);
+        line('已领养 '+game.family.length+' 只',463,12);
+      }else line('已领养的猫咪会随机来上厕所',456)
+    }
     else line(game.relax?'试用装备不影响日常模式':'猫爪币 '+p.coins+' 枚   ·   已清理 '+p.clean+' 团',456)
   }else if(panel==='feed'){
     at(C,y+174,1.36);food();end();
     const left=Math.max(0,Math.ceil((p.next-Math.max(p.last,nowGame()))/min));
-    line(game.visiting?catTypes[game.visitor.kind]+'正在上厕所':game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
+    line(game.visiting?game.catName(game.visitor.kind)+'正在上厕所':game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
     line('每轮喂食一次，最多提前 3 分钟',337);
     line('两次来访至少间隔 15 分钟',366);
     row(game.relax?'回到解压':p.fed?'这次吃饱了':'喂一小碗',439,()=>{
@@ -113,7 +133,7 @@ function sheet(){
       row('退出试验盆',437,leaveTrial)
     }else{line('进入后可在此处快进时间',365);line('随时退出，回到自己的砂盆',400)}
   }else if(panel==='pause'){
-    const kitty=game.visiting?game.visitor.kind:p.lastCat===1||p.lastCat===0?p.lastCat:p.gear[3];
+    const kitty=game.visiting?game.visitor.kind:!host.xhs&&game.ownsCat(p.lastCat)?p.lastCat:p.gear[3];
     if(host.xhs||!previewModel('cat',kitty,C,y+143,133)){at(C,y+143,1);cat(kitty,0,true);end()}
     line('点砂面选位置，向上快划下铲',234,17,ink);
     line('左右轻划筛砂，转到桶口再侧划',267,16,ink);
@@ -121,13 +141,16 @@ function sheet(){
     row('继续玩',385,()=>openPanel(''),'hot');
     row('设置',445,()=>openPanel('options'))
   }else{
-    row('体感调校',host.xhs?107:92,()=>openPanel('control'),'tea');
-    row('操作说明',host.xhs?170:149,()=>openPanel('pause'));
-    row(sound?'音效  ·  开':'音效  ·  关',host.xhs?233:206,()=>{sound=!sound;beep(680,.055)});
-    row(trial?'快进时间 / 切换试验盆':'进入试验盆',host.xhs?296:263,()=>openPanel('trial'));
-    if(!host.xhs)row(game.relax?'返回日常':'解压模式',320,toggleRelax,'tea');
+    row('体感调校',host.xhs?98:84,()=>openPanel('control'),'tea');
+    row('操作说明',host.xhs?154:132,()=>openPanel('pause'));
+    row(sound?'音效  ·  开':'音效  ·  关',host.xhs?210:180,()=>{sound=!sound;beep(680,.055)});
+    const canBuzz=feedback.supported(),vy=y+(host.xhs?266:228);
+    button(canBuzz?'震动  ·  '+(vibrationOn()?'开':'关'):'震动  ·  不支持',C-53,vy,178,41,toggleVibration,canBuzz?'':'dim');
+    button('试震',C+94,vy,96,41,tryVibration,canBuzz?'tea':'dim');
+    row(trial?'快进时间 / 切换试验盆':'进入试验盆',host.xhs?322:276,()=>openPanel('trial'));
+    if(!host.xhs)row(game.relax?'返回日常':'解压模式',324,toggleRelax,'tea');
     line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',host.xhs?362:371,14);
-    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.2.2'),393,14);
+    line('今天铲到啥   '+appVersion,393,14);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }

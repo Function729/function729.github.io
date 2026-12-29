@@ -72,7 +72,7 @@ function overlay(){
     if(!m.relax&&!p.pile.length)caption='盆里很干净，可换砂或玩解压';
     action=motion.arm?'回挑':'下铲';glyph='上';
   }else if(!host.xhs&&m.visiting){
-    caption=catTypes[m.visitor.kind]+m.visitPose.label;
+    caption=m.catName(m.visitor.kind)+m.visitPose.label;
     action='跳过';glyph='跳'
   }else if(mode==='sift'){
     caption=live?'左右轻抖手机，筛掉多余的砂':'左右来回轻划，小心别甩掉';

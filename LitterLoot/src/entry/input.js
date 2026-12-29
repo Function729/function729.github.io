@@ -86,7 +86,7 @@ function listen(){
     window.addEventListener('mousemove',e=>slide(e,-1));window.addEventListener('mouseup',e=>up(e,-1))
   }
   window.addEventListener('keydown',e=>{
-    if(e.repeat||suspended)return;
+    if(e.repeat||suspended||!host.xhs&&!catEditor.hidden)return;
     unlockAudio();
     if(!host.xhs&&panel==='win'){
       if(['Escape','p','Enter',' '].includes(e.key)){e.preventDefault();closeWin();repaint()}

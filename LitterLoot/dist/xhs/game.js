@@ -1,5 +1,6 @@
 (function(){
 'use strict';
+const appVersion="v0.1.1";
 // Rules have no rendering, storage or platform dependency. Coordinates are fractions of the accessible sand bed.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
@@ -101,7 +102,10 @@ class Match{
     const dist=a=>Math.hypot(this.x-a.x,(this.y-a.y)*.93);
     return this.p.pile.filter(a=>dist(a)<=radius).sort((a,b)=>dist(a)-dist(b));
   }
-  scoop(){
+  get sieveRate(){return this.p.gear[1]? .196:.285}
+  get digProgress(){return this.mode==='dig'?clamp(this.age/this.digTime,0,1):0}
+  discovered(){if(this.p.seen.filter(Boolean).length>=2)this.p.owned[3]=true}
+  scoop(duration=.50){
     if(this.mode!=='aim')return false;
     const p=this.p,wide=p.gear[1],cap=wide?3:1;
     let group=this.near(wide? .222:.154).slice(0,cap);
@@ -115,8 +119,9 @@ class Match{
     }
     // Remain in the persistent bed until actually deposited. Closing the page never loses a clump.
     this.hand=group.map((a,i)=>({a,slot:i,open:false,threshold:.39-i*.115}));
-    this.startN=this.hand.length;this.dust=1;this.empty=!group.length;
-    this.wobble=0;this.roll=0;this.nextShake=this.time+.44;this.phase('dig');this.emit('scoop');this.changed();return true;
+    if(this.prepareHand)this.prepareHand();
+    this.digTime=duration;this.startN=this.hand.length;this.dust=1;this.empty=!group.length;
+    this.wobble=0;this.roll=0;this.nextShake=this.time+duration-.06;this.phase('dig');this.emit('scoop');this.changed();return true;
   }
   shake(power,dir){
     if(this.mode!=='sift'||this.time<this.nextShake)return false;
@@ -131,7 +136,7 @@ class Match{
         this.say('掉回砂盆啦 · 轻一点抖');
       }else this.say('快滑落了，轻轻抖');
     }else this.roll=Math.max(0,this.roll-.16);
-    const off=(wide? .196:.285)*(crystal? .77:1)*clamp(power,.53,1.08)*(hard? .48:1);
+    const off=this.sieveRate*(crystal? .77:1)*clamp(power,.53,1.08)*(hard? .48:1);
     this.dust=Math.max(0,this.dust-off);this.emit('sand',{dir,off,crystal});
     const newItems=[];
     for(const slot of this.hand){
@@ -139,12 +144,12 @@ class Match{
         slot.open=true;
         const k=slot.a.k;
         if(!this.relax&&!this.p.seen[k]){
-          this.p.seen[k]=true;newItems.push(names[k]);
+          slot.firstSeen=true;this.p.seen[k]=true;newItems.push(names[k]);
         }
       }
     }
     if(newItems.length){
-      if(this.p.seen.filter(Boolean).length>=2)this.p.owned[3]=true;
+      this.discovered();
       this.changed();this.emit('found',newItems);
     }
     if(this.dust<.00001){this.dust=0;this.phase('reveal')}
@@ -176,7 +181,10 @@ class Match{
     this.wobble*=Math.exp(-dt*5.7);this.roll=Math.max(0,this.roll-dt*.42);
     const t=this.age;
     switch(this.mode){
-      case 'dig':if(t>=.50)this.phase('sift');break;
+      case 'dig':
+        if(t-dt<this.digTime*.32&&t>=this.digTime*.32)this.emit('contact');
+        if(t>=this.digTime)this.phase('sift');
+        break;
       case 'reveal':
         if(t>.73){
           if(this.hand.length)this.phase('pan');
@@ -214,6 +222,12 @@ function combine(old,session){
     if(session.gear[i]&&i>0)old.gear[i]=1;
   }
   old.first=old.first&&session.first;
+  if(session.catNames)old.catNames=Object.assign({},old.catNames,session.catNames);
+  if(session.adopted)old.adopted=Object.assign({},old.adopted,session.adopted);
+  if(typeof session.haptics==='boolean')old.haptics=session.haptics;
+  if(Array.isArray(session.best)){
+    old.best=old.count.map((_,i)=>Math.max(Number(old.best&&old.best[i])||0,session.best[i]||0))
+  }
   if(old.clean>=3)old.owned[2]=true;
   if(old.seen.filter(Boolean).length>=2)old.owned[3]=true;
   return old;
@@ -349,6 +363,8 @@ const host={
   has:function(version,methods){
     return !!(this.ver>=version&&this.api&&methods.every(k=>typeof this.api[k]==='function'));
   },
+  canVibrate:function(){return this.has(9500,['vibrateShort'])},
+  vibrate:function(type){return this.api.vibrateShort({type})},
   viewport:async function(){
     if(!this.has(9490,['getWindowInfo']))return null;
     const a=await this.api.getWindowInfo(),rect=a.safeArea||{},btn=a.menuButtons||{};
@@ -383,6 +399,56 @@ const host={
     return ()=>{a.offGyroscopeChange(listener);return a.stopGyroscope()};
   }
 };
+;
+// Haptics follow accepted actions only. Never wait for a platform response
+// inside the game loop or feed a motor impulse back to the shake detector.
+function makeFeedback(io,now){
+  let next=0,quietUntil=0,activeUntil=0;
+  function supported(){
+    try{return io.canVibrate()}catch(e){return false}
+  }
+  function stop(){
+    if(activeUntil>now()&&io.stopVibration){
+      try{io.stopVibration()}catch(e){}
+    }
+    activeUntil=quietUntil=next=0
+  }
+  function pulse(name,enabled,visible,onTestError){
+    if(!enabled||!visible||!supported())return;
+    const time=now();
+    if(time<next&&name!=='test')return;
+    let type='medium',pattern=26;
+    switch(name){
+      case 'sand':type='light';pattern=12;break;
+      case 'drop':type='heavy';pattern=40;break;
+      case 'paid':type='heavy';pattern=[24,45,38];break;
+      case 'contact':break;
+      case 'test':pattern=38;break;
+      default:return
+    }
+    next=time+(name==='sand'?185:150);
+    const failed=()=>{if(onTestError)onTestError()};
+    try{
+      const answer=io.vibrate(type,pattern);
+      if(answer===false){failed();return}
+      if(answer&&typeof answer.then==='function')Promise.resolve(answer).catch(failed);
+      activeUntil=time+(name==='paid'?107:45);
+      quietUntil=time+(name==='sand'?60:90)
+    }catch(e){failed()}
+  }
+  return {supported,pulse,stop,ignoreAcceleration:()=>now()<quietUntil}
+}
+const feedback=makeFeedback(host,()=>performance.now());
+function vibrationOn(){return !!normal&&normal.haptics!==false}
+function tryVibration(){
+  if(!feedback.supported())return toast('当前环境不支持震动');
+  feedback.pulse('test',true,!suspended&&!document.hidden,()=>toast('未能触发，请检查设备震动设置'))
+}
+function toggleVibration(){
+  if(!feedback.supported())return toast('当前环境不支持震动');
+  normal.haptics=!vibrationOn();notes.change(normal);
+  if(normal.haptics)tryVibration();else feedback.stop()
+}
 ;
 // Local vector drawing primitives. World units are independent of pixel density.
 const canvas=document.getElementById('game'),screenCtx=canvas.getContext('2d',{alpha:false});
@@ -666,9 +732,11 @@ function tickArt(dt){
 }
 function drawBed(m){
   const p=m.p,blue=p.gear[0],alt=p.gear[2];
-  const bob=Math.sin(clock*2)*2;
-  at(0,-188+bob,1.05);cat(p.gear[3],(m.x-.5)*8,clock%4.5>4.33);end();
-  tray(blue,alt);paws(p.gear[3]);
+  if(host.xhs){
+    at(0,-188+Math.sin(clock*2)*2,1.05);cat(p.gear[3],(m.x-.5)*8,clock%4.5>4.33);end();
+  }
+  tray(blue,alt);
+  if(host.xhs)paws(p.gear[3]);
   if(swap>0){
     g.save();g.clip(new Path2D(well));
     if(swap>.55){
@@ -679,7 +747,7 @@ function drawBed(m){
     end()
   }
   for(const a of p.pile){
-    if(m.hand.some(h=>h.a.id===a.id)||spills.some(f=>f.a.id===a.id))continue;
+    if(a.id===m.concealed||m.hand.some(h=>h.a.id===a.id)||spills.some(f=>f.a.id===a.id))continue;
     mound(px(a),py(a),blue,m.mode==='aim'&&m.near(.115)[0]===a)
   }
   if(m.mode==='aim'&&swap<=0){
@@ -704,23 +772,26 @@ function drawBed(m){
 function showScoop(m){
   const mode=m.mode,t=m.age,ready=mode==='aim',dig=mode==='dig',p=m.p;
   let x=px(m)+44,y=py(m)+64+Math.sin(clock*3)*3,angle=-.565,k=.86;
-  const lift=ready?0:dig?ease((t-.18)/.32):mode==='back'?1-ease(t/.55):1;
-  const press=dig?ease(t/.18):ready&&motion.arm? .58:0;
+  const lift=ready?0:dig?ease((m.digProgress-.46)/.54):mode==='back'?1-ease(t/.55):1;
+  const press=dig?ease(m.digProgress/.43):ready&&motion.arm? .58:0;
   if(press){x-=39*press;y-=58*press;k-=.14*press}
   const travel=m.turn,release=mode==='pour'?ease(t/.45):0,w=m.wobble;
   x=mix(x,w*23,lift);y=mix(y,-10-71*travel+Math.abs(w)*-5+Math.sin(clock*3)*2,lift);
   angle=mix(angle,-.23+.085*w-.23*travel,lift);
   const flip=mode==='pour'?m.side*release*1.25:mode==='tip'?m.tilt:mode==='back'?m.side*1.25*lift:0;
+  const align=host.xhs?0:ease(Math.abs(flip)/1.25);
+  x-=Math.sign(flip)*38*align;
   k=mix(k,1.31,lift);
   if(swap){x+=ease(Math.min(1.12-swap,swap)*5)*164;y+=ease(Math.min(1.12-swap,swap)*5)*171}
   pose={x,y,a:angle,k};
   shadow(x+4,y+12+lift*64,k*53,k*29);
-  at(x,y,k,angle);g.transform(Math.cos(flip),-.17*Math.sin(flip),0,1,0,0);
+  const steep=dig&&!host.xhs?ease(m.digProgress/.32)*(1-ease((m.digProgress-.32)/.29)):0;
+  at(x,y,k,angle);g.transform(Math.cos(flip),-.17*Math.sin(flip),0,1-.60*steep,0,0);
   shovel(p.gear[1]);
   if(dig&&press>.25)grains(50,0,-36,53,14,p.gear[0],28,1);
-  const visible=!ready&&(!dig||t>.18)&&!m.released&&mode!=='back';
+  const visible=!ready&&(!dig||m.digProgress>.37)&&!m.released&&mode!=='back';
   if(visible){
-    const f=m.dust;
+    const f=m.dust*(dig?ease((m.digProgress-.37)/.26):1);
     if(f>.03){
       oval(0,-6,51*Math.sqrt(f),33*Math.sqrt(f),p.gear[0]?'#b7ddf0':'#f2cd96');
       grains(Math.round(108*f),0,-6,51*Math.sqrt(f),33*Math.sqrt(f),p.gear[0],71,.85)
@@ -749,7 +820,8 @@ function showScoop(m){
   if(release>=.45&&!m.released){
     for(let i=0;i<m.hand.length;i++){
       const v=clamp((t-.21-i*.042)/.30,0,1);
-      const xx=m.side*(42+56*v-v*v*53)+i*21-21;
+      const lane=(i-(m.hand.length-1)*.5)*21;
+      const xx=host.xhs?m.side*(42+56*v-v*v*53)+i*21-21:mix(m.side*18+lane,lane*.72,ease(v));
       if(v<1)item(m.hand[i].a.k,xx,y+88*v*v,1.08*(1-v*.7),v*m.side*4)
     }
   }
@@ -768,7 +840,20 @@ function picture(){
   const shift=game.turn*D;
   if(game.turn<.998){at(-shift,0);room();drawBed(game);end()}
   if(game.turn>.002){at(D-shift,0);bin();end()}
-  showScoop(game);end()
+  if(game.visiting){
+    const t=game.age,v=game.visitor;
+    const h=game.visitPose,a=game.p.pile.find(a=>a.id===v.id)||{x:.4,y:.5};
+    const dx=ease(t-catSeconds+1)-(1-ease(t)),side=a.x>.5?-1:1;
+    const x=px(a),y=py(a),facing=side*Math.cos(pi*h.pivot);
+    if(h.pit>.01)oval(x,y,29*h.pit,19*h.pit,'#6b381997');
+    at(x+side*(66-21*h.pivot+9*h.sniff)+dx*320,y-Math.sin(pi*Math.abs(dx))*57-12*h.stride,.74);
+    shadow(0,41,92,36);
+    oval(0,10,73,51,v.kind?'#fff1d7':'#efa14b',ink,3);
+    for(const s of [-1,1])oval(-facing*(57+22*h.scratch)+s*17,39+(s===1?5:-4),19,13,ivory,ink,2);
+    at(-facing*46,-29+Math.cos(t*3)*4+(10+2.5*Math.cos(t*12.5))*h.sniff+10*h.scratch,1.03,.1*facing);
+    cat(v.kind,-facing*3,h.down>.6);end();end()
+  }else showScoop(game);
+  end()
 }
 ;
 let hits=[],notice='',until=0,panel='',detail=0,book=0,tab=0;
@@ -796,12 +881,14 @@ function icon(label,x,y,k=1){
     case '手机':at(0,0,1,-.28);box(-7,-12,14,24,3,'#9bddd1',ink,2);box(-3,7,6,2,1,ink);end();
       path('M-13 -6 q-3 5 0 9 M13 -3 q3 4 0 8',null,ink,2);break;
     case '关闭':path('M-7 -7 L7 7 M7 -7 L-7 7',null,ink,3);break;
+    case '跳':path('M-9 -10 L5 0 -9 10 Z M10 -10 V10',null,ivory,3.5);break;
     case '上':path('M0 11 V-11 M-9 -2 L0 -11 9 -2',null,ivory,3.8);break;
     case '抖':path('M-14 0 H14 M-8 -7 L-15 0 -8 7 M8 -7 L15 0 8 7',null,ivory,3);break;
     case '倒':path('M-11 5 Q-11 -10 13 -4 M6 -12 L13 -4 6 4',null,ivory,3.5);break;
   }end()
 }
 function badge(x,y,w,h,fill=ivory,r=h/2,stroke=ink,depth=3){
+  if(!host.xhs)return creamPlate(x,y,w,h,r,fill,depth);
   if(depth)box(x-w/2,y-h/2+depth,w,h,r,'#ae683e',stroke,2.35);
   box(x-w/2,y-h/2,w,h,r,fill,stroke,2.35)
 }
@@ -838,9 +925,12 @@ function overlay(){
   if(trial)button('退出试验',66,94,93,31,leaveTrial,'tea',14);
   let caption='',action='',glyph='';
   if(mode==='aim'){
-    caption=live?(motion.arm?'向上回挑，带起猫砂':(motion.travel&&motion.stats.linear?'平移':'轻倾')+'找位置，前送压腕再回挑'):'拖动找位置，向上划动下铲';
+    caption=live?(motion.arm?'向上回挑，带起猫砂':host.xhs?'轻倾找位置，前送压腕再回挑':'点选砂面，压低手机上沿再回挑'):'点砂面选位置，向上划动下铲';
     if(!m.relax&&!p.pile.length)caption='盆里很干净，可换砂或玩解压';
     action=motion.arm?'回挑':'下铲';glyph='上';
+  }else if(!host.xhs&&m.visiting){
+    caption=m.catName(m.visitor.kind)+m.visitPose.label;
+    action='跳过';glyph='跳'
   }else if(mode==='sift'){
     caption=live?'左右轻抖手机，筛掉多余的砂':'左右来回轻划，小心别甩掉';
     action='抖砂';glyph='抖';
@@ -849,7 +939,7 @@ function overlay(){
     const progress=1-m.dust;
     if(progress>0)box(C-85,y-5,170*progress,10,5,m.roll>.35?pink:'#95e0ae');
   }else if(mode==='tip'){
-    caption=live?'放稳一下，再向左或向右侧翻':'已对准桶口，向左或向右侧划';
+    caption=live?(host.xhs?'放稳一下，再向左或向右侧翻':'已对准，向左或向右轻翻 '+motion.tipAngle+'°'):'已对准桶口，向左或向右侧划';
     action='倒入';glyph='倒';
   }else caption=({dig:'铲起来啦！',reveal:m.hand.length?'看看铲到了什么':'筛完啦',pan:'正在对准垃圾桶',pour:'咕咚！',back:'回到猫砂盆'})[mode];
   if(swap>0)caption='正在换上'+sands[p.gear[0]];
@@ -884,7 +974,9 @@ function overlay(){
 ;
 const gearNames=[sands,['轻巧浅铲','深斗大铲'],['薄荷绿','樱花粉'],['小橘','三花']];
 const perks=[['漏砂快 · 偶遇黄金便便','漏砂慢 · 偶遇爱心尿团'],['容量 1 团 · 快速筛砂','容量 3 团 · 稳定但较慢'],['薄荷色的猫砂盆','樱花色的猫砂盆'],['爱打盹的小橘猫','好奇的三花猫']];
+let adoptionPage=0;
 function sample(i,v,x,y,k){
+  if(!host.xhs&&previewModel(['sand','scoop','tray','cat'][i],v,x,y,k*112))return;
   at(x,y,k);
   if(i===0){oval(0,0,49,32,v?'#a2cde1':'#efc88d',ink,2.4);grains(92,0,-1,44,28,v,6,1.3)}
   if(i===1){at(-10,-16,.28,-.48);shovel(v);end()}
@@ -912,7 +1004,8 @@ function sheet(){
       const seen=book?!i||p.owned[0]:p.seen[i];
       badge(x,cy,140,130,seen?'#fffdf4':'#f2dfc5',19);
       if(seen){
-        if(book)sample(0,i,x,cy-13,.89);else item(i,x,cy-14,1.29);
+        if(book)sample(0,i,x,cy-13,.89);
+        else if(host.xhs||!previewModel('find',i,x,cy-14,78))item(i,x,cy-14,1.29);
         txt(label,x,cy+38,16);
       }else{txt('?',x,cy-16,46,'#b9936b');txt('未收录',x,cy+38,14,'#916648')}
       hit(x-71,cy-66,142,132,()=>{
@@ -928,19 +1021,39 @@ function sheet(){
       line(detail?'蓝色结晶颗粒，筛净要多抖几下':'米色短颗粒，轻抖几下就能筛净',337);
       line('特殊发现  ·  '+(p.seen[2+detail]?names[2+detail]:'？'),371,17,teal)
     }else{
-      item(detail,C,y+176,3.55);line(names[detail],286,24,ink);
-      line('已收集 '+p.count[detail]+' 次',339,21,teal);
+      if(host.xhs||!previewModel('find',detail,C,y+176,176))item(detail,C,y+176,3.55);
+      line(names[detail],286,24,ink);
+      line('已收集 '+p.count[detail]+' 次',host.xhs?339:326,21,teal);
+      if(!host.xhs)line(game.bestOf(detail)?'最大纪录  '+sizeText(game.bestOf(detail)):'最大纪录  暂无',354,16,ink);
       line((detail>1?sands[detail-2]+' 限定':'两种砂都能发现')+'  ·  每团 '+(detail>1?8:3)+' 枚猫爪币',379);
     }
     row('返回图鉴',445,()=>openPanel('book'))
   }else if(panel==='gear'){
-    tabs(['猫砂','砂铲','砂盆','猫咪'],tab,i=>{tab=i});
-    for(let i=0;i<2;i++){
-      const cy=y+206+i*143,known=!i||p.owned[tab];
+    tabs(['猫砂','砂铲','砂盆',host.xhs?'猫咪':'领养'],tab,i=>{tab=i});
+    const catSlot=tab===3&&!host.xhs;
+    const choices=catSlot?(game.relax?game.family:catTypes.map((_,i)=>i)):[0,1];
+    const pages=Math.ceil(choices.length/2);
+    if(catSlot)adoptionPage=Math.min(adoptionPage,pages-1);
+    const start=catSlot?2*adoptionPage:0;
+    for(let j=0;j<2&&start+j<choices.length;j++){
+      const i=choices[start+j],cy=y+206+j*143,known=catSlot?game.ownsCat(i):!i||p.owned[tab];
       badge(C,cy,303,124,'#fffcf1',16);
       if(known||!game.relax)sample(tab,i,C-92,cy,.91);else txt('?',C-92,cy,38);
-      txt(known||!game.relax?gearNames[tab][i]:'未解锁',C+47,cy-36,18);
-      txt(known||!game.relax?perks[tab][i]:'先在日常中解锁',C+47,cy-9,13,cocoa,600,'center',184);
+      const name=catSlot?game.catName(i):gearNames[tab][i];
+      txt(known||!game.relax?name:'未解锁',C+47,cy-36,18,ink,750,'center',184);
+      const perk=catSlot?(name!==catTypes[i]?'毛色 · '+catTypes[i]:known?'家里的一员':game.canAdopt?'免费领养':'等待领养'):perks[tab][i];
+      txt(known||!game.relax?perk:'先在日常中解锁',C+47,cy-9,13,cocoa,600,'center',184);
+      if(catSlot){
+        if(known){
+          txt('已领养',C+1,cy+29,14,teal);
+          button('改名',C+81,cy+29,78,36,()=>editCatName(i),game.relax?'dim':'tea',15);
+        }else{
+          const ready=!game.relax&&game.canAdopt;
+          const label=ready?'领养'+catTypes[i]:game.relax?'日常领养':'发现 2 种后领养';
+          button(label,C+46,cy+29,154,35,()=>toast(game.equip(3,i,nowGame())),ready?'hot':'',14);
+        }
+        continue
+      }
       const using=p.gear[tab]===i;
       const label=using?'使用中':known?'换上':['6 币购买','清理 1 团','清理 3 团','发现 2 种'][tab];
       button(label,C+46,cy+29,137,35,()=>{
@@ -948,17 +1061,26 @@ function sheet(){
         if(msg)toast(msg);else{openPanel('');toast('已换上'+gearNames[tab][i])}
       },using?'dim':known?'tea':'hot',14)
     }
-    line(game.relax?'试用装备不影响日常模式':'猫爪币 '+p.coins+' 枚   ·   已清理 '+p.clean+' 团',456)
+    if(catSlot){
+      if(pages>1){
+        button('上一页',C-106,y+449,86,38,()=>{adoptionPage=(adoptionPage+pages-1)%pages},'',14);
+        button('下一页',C+106,y+449,86,38,()=>{adoptionPage=(adoptionPage+1)%pages},'tea',14);
+        line((adoptionPage+1)+' / '+pages,441,16,ink);
+        line('已领养 '+game.family.length+' 只',463,12);
+      }else line('已领养的猫咪会随机来上厕所',456)
+    }
+    else line(game.relax?'试用装备不影响日常模式':'猫爪币 '+p.coins+' 枚   ·   已清理 '+p.clean+' 团',456)
   }else if(panel==='feed'){
     at(C,y+174,1.36);food();end();
     const left=Math.max(0,Math.ceil((p.next-Math.max(p.last,nowGame()))/min));
-    line(game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
+    line(game.visiting?game.catName(game.visitor.kind)+'正在上厕所':game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
     line('每轮喂食一次，最多提前 3 分钟',337);
     line('两次来访至少间隔 15 分钟',366);
     row(game.relax?'回到解压':p.fed?'这次吃饱了':'喂一小碗',439,()=>{
       openPanel('');if(!game.relax&&!game.feed(nowGame()))toast(p.next?'这轮已经喂过啦':'先清理一下砂盆吧')
     },'hot')
   }else if(panel==='control'){
+    if(motion.preview)return webControls(y,line);
     const s=motion.stats;
     line(live?'接收中 · '+(s.rate||0)+' Hz  ·  '+(s.linear?'角速度和加速度':'角速度'):waiting?'等待传感器数据':'当前使用手势',90,16,teal);
     line(live?'压腕 '+(s.x||0).toFixed(2)+'    侧翻 '+(s.y||0).toFixed(2)+' rad/s':'轻倾定位 · 压腕回挑 · 抖砂 · 侧翻',121,14);
@@ -984,19 +1106,24 @@ function sheet(){
       row('退出试验盆',437,leaveTrial)
     }else{line('进入后可在此处快进时间',365);line('随时退出，回到自己的砂盆',400)}
   }else if(panel==='pause'){
-    at(C,y+143,1);cat(p.gear[3],0,true);end();
-    line('拖动选位置，向上快划下铲',234,17,ink);
+    const kitty=game.visiting?game.visitor.kind:!host.xhs&&game.ownsCat(p.lastCat)?p.lastCat:p.gear[3];
+    if(host.xhs||!previewModel('cat',kitty,C,y+143,133)){at(C,y+143,1);cat(kitty,0,true);end()}
+    line('点砂面选位置，向上快划下铲',234,17,ink);
     line('左右轻划筛砂，转到桶口再侧划',267,16,ink);
-    line('体感时先压腕再回挑，轻抖后侧翻',300,16,ink);
+    line(host.xhs?'体感时先压腕再回挑，轻抖后侧翻':'体感模式下点选落点，压腕再回挑',300,16,ink);
     row('继续玩',385,()=>openPanel(''),'hot');
     row('设置',445,()=>openPanel('options'))
   }else{
-    row('体感调校',107,()=>openPanel('control'),'tea');
-    row('操作说明',170,()=>openPanel('pause'));
-    row(sound?'音效  ·  开':'音效  ·  关',233,()=>{sound=!sound;beep(680,.055)});
-    row(trial?'快进时间 / 切换试验盆':'进入试验盆',296,()=>openPanel('trial'));
-    line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',362,14);
-    line('今天铲到啥   v0.1.0',393,14);
+    row('体感调校',host.xhs?98:84,()=>openPanel('control'),'tea');
+    row('操作说明',host.xhs?154:132,()=>openPanel('pause'));
+    row(sound?'音效  ·  开':'音效  ·  关',host.xhs?210:180,()=>{sound=!sound;beep(680,.055)});
+    const canBuzz=feedback.supported(),vy=y+(host.xhs?266:228);
+    button(canBuzz?'震动  ·  '+(vibrationOn()?'开':'关'):'震动  ·  不支持',C-53,vy,178,41,toggleVibration,canBuzz?'':'dim');
+    button('试震',C+94,vy,96,41,tryVibration,canBuzz?'tea':'dim');
+    row(trial?'快进时间 / 切换试验盆':'进入试验盆',host.xhs?322:276,()=>openPanel('trial'));
+    if(!host.xhs)row(game.relax?'返回日常':'解压模式',324,toggleRelax,'tea');
+    line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',host.xhs?362:371,14);
+    line('今天铲到啥   '+appVersion,393,14);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }
@@ -1024,14 +1151,20 @@ function beep(hz,duration){
   }catch(e){}
 }
 function event(name,data){
+  if(name==='contact'||name==='sand'||name==='drop'||name==='paid'){
+    feedback.pulse(name,vibrationOn(),!suspended&&!document.hidden)
+  }
+  if(!host.xhs&&hasStudio())studio.dispatch(name,data);
   if(name==='phase'){
     stroke=null;
     if(data==='sift')sprinkle(pose.x,pose.y,11,0,game.p.gear[0]);
-    if(data==='aim'&&motion)motion.clear();
+    if((data==='aim'||data==='cat')&&motion)motion.clear();
+    if(data==='cat')until=0;
   }
   if(name==='save'&&!trial&&game.p===normal)notes.change(normal);
   if(name==='hint')toast(data);
   if(name==='visit')toast('猫咪来过啦，新增 '+data+' 团');
+  if(name==='catLeft')toast(game.catName(data.kind)+(data.id?'上完啦，试试这一团':'走啦，砂盆已经满了'));
   if(name==='fed')toast(data?'吃饱啦，提前约 '+Math.ceil(data/min)+' 分钟':'吃饱啦，已经快来了');
   if(name==='scoop'){until=0;beep(255,.16)}
   if(name==='sand'){
@@ -1041,9 +1174,14 @@ function event(name,data){
   if(name==='found'){
     gleam=1.5;
     const prefix=until>clock&&notice.indexOf('新发现')===0?notice+'、':'新发现  ·  ';
-    toast(prefix+data.join('、'),2.45);beep(1030,.23)}
+    toast(prefix+data.join('、')+(game.invitation?' · 可领养新猫咪':''),2.45);game.invitation=false;beep(1030,.23)}
   if(name==='pour')beep(312,.21);
   if(name==='paid'){
+    if(!host.xhs&&game.results&&game.results.length){
+      game.receipt=Object.assign({},data,{opened:clock});
+      panel='win';until=0;stroke=null;motion.clear();hits=[];beep(925,.21);
+      return
+    }
     const left=game.p.pile.length;
     const message=data.relax?'咕咚！再来一铲':data.n+' 团入桶  +'+data.reward+' 币'+
       (!left?'  ·  已清干净，可以换砂':data.unlock?'  ·  解锁深斗铲':'');
@@ -1057,18 +1195,24 @@ function resetInput(){
   if(motion)motion.clear();
   if(game)game.tilt=0;
 }
-function openPanel(what){
+function openPanel(what,opening=false){
   resetInput();panel=what;hits=[];until=0;
-  if(!panel&&game)game.arrive(nowGame());
+  if(!panel&&game)game.arrive(nowGame(),opening,!swap);
 }
-function play(p,relax){
+function play(p,relax,opening=false){
   flakes=[];spills=[];swap=0;gleam=0;
-  game=new Match(p,Math.random,event,relax);
-  if(!motion){motion=new Motion(game);motion.travel=host.linear}else motion.game=game;
-  openPanel('')
+  game=host.xhs?new Match(p,Math.random,event,relax):new WebMatch(p,Math.random,event,relax);
+  if(!motion)motion=host.makeMotion?host.makeMotion(game):new Motion(game);
+  else motion.game=game;
+  openPanel('',opening)
 }
 function startTrial(kind){
-  offset=0;trial=preset(Date.now(),kind);play(trial,false);toast('试验盆 · 不保存进度')
+  offset=0;trial=preset(Date.now(),kind);
+  if(!host.xhs&&kind==='empty'){
+    trial.adopted={};
+    for(let i=2;i<catTypes.length;i++)trial.adopted[i]=true
+  }
+  play(trial,false);toast('试验盆 · 不保存进度')
 }
 function leaveTrial(){trial=null;offset=0;play(normal,false);toast('已回到日常砂盆')}
 function advance(minutes){
@@ -1093,12 +1237,24 @@ async function toggleMotion(){
     const off=await host.start(frame=>{
       if(id!==token||suspended)return;
       lastData=performance.now();
-      if(waiting){waiting=false;live=true;toast('已开启体感，轻轻转动手腕')}
+      if(waiting){waiting=false;live=true;toast(!host.xhs&&game.mode==='aim'?'点砂面选位置，再压腕回挑':'已开启体感，轻轻转动手腕')}
       if(panel==='control'){
+        if(motion.preview){
+          const result=motion.preview(frame,lastData);
+          if(result==='learned'){
+            toast(host.remember(motion.preferences())?'下铲已校准，再试一次看看':'下铲已校准，仅本次生效');
+          }else if(result==='retry')toast('动作不清楚，请再校准一次');
+          return
+        }
         const t=motion.stats;
         motion.stats={rate:Math.round(1000/Math.max(1,lastData-(t.stamp||lastData-60))),stamp:lastData,
           linear:frame.ax!=null,x:frame.x,y:frame.y};
-      }else if(!panel&&!stroke&&!swap)motion.frame(frame,lastData)
+      }else if(!panel&&!stroke&&!swap){
+        if(game.mode==='sift'&&frame.ax!=null&&feedback.ignoreAcceleration()){
+          frame.ax=frame.ay=frame.az=0
+        }
+        motion.frame(frame,lastData)
+      }
     });
     if(id!==token){disconnect(off);return}
     stop=off;lastData=performance.now()
@@ -1106,7 +1262,8 @@ async function toggleMotion(){
 }
 function primary(){
   if(panel||swap||suspended)return;
-  if(game.mode==='aim')game.scoop();
+  if(game.mode==='aim')game.scoop(host.xhs? .50:1.04);
+  else if(game.visiting)game.finishCat();
   else if(game.mode==='sift'){shakeSide*=-1;game.shake(.98,shakeSide)}
   else if(game.mode==='tip')game.pour(1)
 }
@@ -1117,7 +1274,7 @@ function resize(){
   shiftX=Math.min(w*.2,edge('Left'));shiftY=Math.min(h*.26,edge('Top'));
   const width=Math.max(1,w-shiftX-Math.min(w*.2,edge('Right'))),height=Math.max(1,h-shiftY-Math.min(h*.18,edge('Bottom')));
   U=Math.min(width/390,height/740);W=width/U;H=height/U;C=W/2;
-  S=Math.min((W-3)/395,(H-242)/458);B=77+(H-242)/2+S*44;D=W/(2*S)+305;
+  S=Math.min((W-3)/395,(H-242)/458);B=77+(H-242)/2+S*(host.xhs?44:6);D=W/(2*S)+305;
   density=Math.min(window.devicePixelRatio||1,host.xhs?1.5:2.5,Math.sqrt(2000000/(w*h)));
   canvas.width=Math.round(w*density);canvas.height=Math.round(h*density);
   screenCtx.setTransform(density*U,0,0,density*U,shiftX*density,shiftY*density);
@@ -1128,15 +1285,16 @@ async function safeSize(){
 }
 function repaint(){
   g=screenCtx;g.fillStyle='#f8c995';g.fillRect(-W,-H,3*W,3*H);
-  hits=[];picture();overlay();
+  hits=[];
+  if(host.xhs){picture();overlay()}else{worldView();honeyHUD()}
 }
 function pause(){
   if(suspended||!game)return;
-  suspended=true;wasLive=live||waiting;silence();notes.flush()
+  suspended=true;feedback.stop();wasLive=live||waiting;silence();notes.flush()
 }
 function resume(){
   if(!suspended||!game||document.hidden)return;
-  suspended=false;resetInput();game.arrive(nowGame());
+  suspended=false;resetInput();game.arrive(nowGame(),!trial,!swap&&!panel);
   if(wasLive)toggleMotion()
 }
 async function recover(){
@@ -1149,25 +1307,31 @@ async function recover(){
   probing=false
 }
 function checkpoint(){
-  game.arrive(nowGame());notes.flush();recover();
+  game.arrive(nowGame(),false,!swap&&!stroke);notes.flush();recover();
   if(recovered!==undefined&&game.p===normal&&!panel&&!stroke&&!swap&&game.mode==='aim'){
     normal=combine(recovered,normal);recovered=undefined;
     notes.state='ok';notes.delay=notes.failures=0;play(normal,false);notes.change(normal);toast('已恢复原砂盆和收集进度')
   }
 }
+let lastPaint=0;
 function frame(time){
   if(!suspended){
     const dt=lastFrame?Math.min(.10,(time-lastFrame)*.001):0;lastFrame=time;clock+=dt;
     if((live||waiting)&&time-lastData>(waiting?6500:2200)){silence();toast('未收到体感数据，手势可继续')}
     if(!panel){
       acc+=dt;
-      while(acc>=1/60){
+      while(acc>=1/60&&!panel){
         if(game.mode==='pour'&&!game.released&&game.age>.59)game.arrive(nowGame());
-        game.step(1/60);tickArt(1/60);acc-=1/60
+        game.step(1/60);tickArt(1/60);
+        if(!host.xhs&&hasStudio())studio.step(1/60);
+        acc-=1/60
       }
       if(time-wall>950){checkpoint();wall=time}
     }
-    repaint()
+    if(!host.xhs)upgradeWhenIdle();
+    // No need to composite a full WebGL surface at display rate while idle.
+    const resting=!host.xhs&&hasStudio()&&game.mode==='aim'&&!swap&&!stroke&&!panel&&studio.resting();
+    if(!resting||time-lastPaint>=72||!dt){repaint();lastPaint=time}
   }
   requestAnimationFrame(frame)
 }
@@ -1175,14 +1339,25 @@ async function boot(){
   resize();
   try{await timed(()=>host.ready(),900)}catch(err){}
   const size=safeSize(),loaded=await notes.read();await size;
-  normal=loaded||fresh(Date.now(),Math.random);play(normal,false);
+  normal=loaded||fresh(Date.now(),Math.random);
+  if(!loaded&&!host.xhs){
+    normal.pile[1].x=.222;normal.pile[1].y=.164;
+    normal.pile[2].x=.232;normal.pile[2].y=.858
+  }
+  play(normal,false,!!loaded);
   if(!loaded&&notes.state==='ok')notes.change(normal);
+  if(!host.xhs)await prepareWeb();
   listen();repaint();document.getElementById('wait').style.display='none';
   requestAnimationFrame(frame);if(host.automatic())toggleMotion()
 }
 ;
 function point(e){return {x:(e.clientX-shiftX)/U,y:(e.clientY-shiftY)/U}}
 function locate(q){
+  if(!host.xhs&&hasStudio()){
+    const pos=studio.toPoint(q);
+    if(pos)game.move(pos.x,pos.y,true);
+    return
+  }
   const y=((q.y-B)/S+99)/203;
   game.move(.5+(q.x-C)/S/(252+y*44),y,true)
 }
@@ -1197,7 +1372,8 @@ function down(e,id){
   if(button)return;
   if(game.mode==='aim'){
     const v=(q.y-B)/S,u=(q.x-C)/S;
-    stroke.bed=Math.abs(u)<167&&v>=-126&&v<=122;
+    const pick=!host.xhs&&hasStudio()?studio.toPoint(q):null;
+    stroke.bed=pick?pick.inside:Math.abs(u)<167&&v>=-126&&v<=122;
     if(stroke.bed)locate(q);
     stroke.aim=[game.x,game.y]
   }
@@ -1210,6 +1386,8 @@ function slide(e,id){
     if(now-a.start<370&&rise>43*S&&rise>Math.abs(span)*1.12){
       game.move(a.aim[0],a.aim[1],true);game.scoop();return
     }
+    // In Web motion mode, finger jitter on release must not nudge the tap.
+    if(!host.xhs&&live)return;
     if(a.bed)locate(q);
     if(now-a.start>370){
       a.start=now;a.q=q;a.aim=[game.x,game.y]
@@ -1232,6 +1410,7 @@ function up(e,id){
   const a=stroke,q=point(e);
   if(!a.button)slide(e,id);
   stroke=null;motion.clear();
+  if(!host.xhs&&live&&a.bed&&game.mode==='aim')motion.picked=true;
   if(game.mode==='tip')game.tilt=0;
   if(a.button&&Math.hypot(a.q.x-q.x,a.q.y-q.y)<19){a.button.fn();repaint()}
 }
@@ -1259,8 +1438,12 @@ function listen(){
     window.addEventListener('mousemove',e=>slide(e,-1));window.addEventListener('mouseup',e=>up(e,-1))
   }
   window.addEventListener('keydown',e=>{
-    if(e.repeat||suspended)return;
+    if(e.repeat||suspended||!host.xhs&&!catEditor.hidden)return;
     unlockAudio();
+    if(!host.xhs&&panel==='win'){
+      if(['Escape','p','Enter',' '].includes(e.key)){e.preventDefault();closeWin();repaint()}
+      return
+    }
     if(e.key==='Escape'||e.key==='p')openPanel(panel?'':'pause');
     else if(!panel){
       if(e.key===' '){e.preventDefault();primary()}
@@ -1277,5 +1460,11 @@ function listen(){
   window.addEventListener('resize',()=>{resize();if(host.xhs)safeSize()});
   window.addEventListener('orientationchange',resetInput);
 }
-boot().catch(()=>{document.getElementById('wait').textContent='游戏启动失败，请重新打开完整离线包。'});
+boot().catch(err=>{
+  const wait=document.getElementById('wait');
+  if(wait.reportFailure){
+    console.error('Game startup',err);
+    wait.reportFailure('砂盆启动失败，可以试试 2D 模式。')
+  }else wait.textContent='游戏启动失败，请重新打开完整离线包。'
+});
 })();

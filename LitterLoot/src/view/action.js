@@ -82,6 +82,8 @@ function showScoop(m){
   x=mix(x,w*23,lift);y=mix(y,-10-71*travel+Math.abs(w)*-5+Math.sin(clock*3)*2,lift);
   angle=mix(angle,-.23+.085*w-.23*travel,lift);
   const flip=mode==='pour'?m.side*release*1.25:mode==='tip'?m.tilt:mode==='back'?m.side*1.25*lift:0;
+  const align=host.xhs?0:ease(Math.abs(flip)/1.25);
+  x-=Math.sign(flip)*38*align;
   k=mix(k,1.31,lift);
   if(swap){x+=ease(Math.min(1.12-swap,swap)*5)*164;y+=ease(Math.min(1.12-swap,swap)*5)*171}
   pose={x,y,a:angle,k};
@@ -121,7 +123,8 @@ function showScoop(m){
   if(release>=.45&&!m.released){
     for(let i=0;i<m.hand.length;i++){
       const v=clamp((t-.21-i*.042)/.30,0,1);
-      const xx=m.side*(42+56*v-v*v*53)+i*21-21;
+      const lane=(i-(m.hand.length-1)*.5)*21;
+      const xx=host.xhs?m.side*(42+56*v-v*v*53)+i*21-21:mix(m.side*18+lane,lane*.72,ease(v));
       if(v<1)item(m.hand[i].a.k,xx,y+88*v*v,1.08*(1-v*.7),v*m.side*4)
     }
   }

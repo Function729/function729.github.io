@@ -1,4 +1,40 @@
-# 交接 · 网页 0.2.4 / 小工具 0.1.0
+# 交接 · 网页 0.2.9 / 小工具 0.1.1
+
+## 14 款毛色更新
+
+创作者提供了 14 张无腮红 PNG。模型默认场景、绘制模板和试衣间的「恢复原图」使用同一份小橘.png。旧静态 Ginger 场景未改动。网页的简化猫也去掉了额外绘制的腮红。领养顺序、昵称与存档格式保持不变，小工具沿用已有的 0.1.1 发行包。
+
+下次替换底图时先运行 `node scripts/sync-cat-base.cjs` 同步模型。其余毛色的压缩和构建步骤见[换肤说明](../Model/Skins/README.md)。工程归档只收录本次使用的网页贴图缓存。
+
+## 网页 0.2.8 / 小工具 0.1.1
+
+## 震动和新增毛色
+
+- src/platform/feedback.js 只响应接触、筛砂、甩落和结算事件。网页通过 navigator.vibrate 发送不同长度的短震或双震。小工具按 9500 版本门槛和方法存在性调用 xhs.miniTool.vibrateShort。清空网页震动、异步报错和无接口都不会阻塞游戏。
+- 筛砂反馈至少间隔 185 毫秒，震动后短暂屏蔽筛砂的线加速度分量，保留角速度。设置的 haptics 写在日常存档，旧档默认开。快速试震独立于开关。
+- 网页追加 12 个贴图槽位，小橘和三花编号不变，三花仍保存在 owned[3]。新增领养状态存入 adopted，昵称仍由 catNames 管理。日常只随机抽取已领养的猫。使用空盆试验可以检查全部猫咪。解压模式只显示已领养的猫。
+- 猫咪试衣间保留 PNG 原图。网页只在用到对应猫咪时解码毛色，共享两套骨架，最多缓存四张外部贴图。网页 2D 兼容画面和小工具仍使用简化猫咪。重建参阅[贴图说明](../Model/Skins/README.md)。以下为历史版本。
+
+## 网页 0.2.7 昵称与倾倒
+
+- [贴图清单](../Model/Skins/cats.json) 按原来的两只猫排列。scripts/cat-pack.cjs 根据文件名推导默认名，构建时同时提供给玩法和预览器。小橘沿用 GLB 原图。新昵称按猫咪编号保存在可选字段 catNames，不改旧版存档键、领养状态和模型索引。
+- src/entry/cat-name.js 使用网页表单，在装备面板暂停时输入。按保存才写入，恢复默认时记为空字符串。输入不会触发游戏快捷键。试验盆与日常隔离。
+- src/scene/pour.js 测量四种模型的中心、半径和宽度。stage.js 随倾角反向平移并转开握柄，按铲沿高度和本铲最大半径补偿偏移。物品越过铲沿后绕自身中心转动，按时间采样下落，保留原来的结算时点。2D 兼容画面同步向桶内偏移。没有调整体感轴向或触发阈值。
+- 以下是历史版本。
+
+## 网页 0.2.6 三花与换肤预览
+
+- Model/Skins/三花.png 为创作者原图。3D 来访和领养共用贴图。程序花纹仅在缺图或解码失败时备用。小橘、存档和领养条件不变。
+- [猫咪试衣间](../release-assets/Cat-Review-20261228/Cat-Preview.html) 使用相同的 Cat2、GLTFLoader 和底色图。启动时展示三花，切换时仅替换基础颜色贴图，采用 sRGB 和 flipY=false。仅在浏览器内预览，临时文件不会写入项目。
+- 源码在 src/preview。scripts/build.cjs 调用 scripts/build-preview.cjs 生成离线预览器。src/vendor/three-orbit-0.160.1.min.js 封装 Three.js r160 的 OrbitControls，使用相同许可，仅供预览器使用。网页 ZIP 仍为六个文件。
+- 发布游戏时使用根目录 index.html 或 dist/LitterLoot-web.zip。小工具包保持原版本。下面是历史版本。
+
+## 网页 0.2.5 自制猫咪
+
+- Model/Cat2.glb 原样保留。scripts/cat-pack.cjs 读取默认的 Skin UV 场景，排除重复静态场景，在内存重排 GLB 数据。仅支持当前内嵌底色贴图和骨骼结构。若增加材质通道、压缩或形态键，先更新打包器。src/vendor/three-cat-0.160.1.min.js 由 Three 0.160.1 的 GLTFLoader 和 SkeletonUtils.clone 打包，共用原 Three 实例和许可。
+- 网页分文件发行需同时带上 index.html、game.css、start.js、game.js、scene.js 和 cat-model.js。单文件 index.html 已内嵌全部数据。游戏优先启动，模型稍后载入，缺失时显示旧猫。2D 和小红书包维持原样。
+- src/scene/visitor.js 按 13.8 秒的来访时钟取样。src/scene/stage.js 负责走位，渲染预览时单独复制骨架。可查看画布的 data-cat-model 和 data-cat-clip。存档、领养、每次来访的落点和奖励不变。
+- [换肤说明](../Model/Skins/README.md) 说明替换小橘和三花的路径。三花目前为绑定位姿上的临时花纹。新增猫种时同步调整猫种登记、领养条件、随机选择、存档与贴图清单。旧版说明见下。
 
 ## 网页 0.2.4 倾倒轴与闻砂
 

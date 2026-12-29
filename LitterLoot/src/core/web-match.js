@@ -1,6 +1,14 @@
 // A visit reserves a real pile, so reloading, skipping or suspending cannot
 // duplicate it. The legacy owned[3] bit now represents adoption of the calico.
-const catSeconds=13.8,catTypes=['小橘','三花'];
+const catSeconds=13.8;
+const nameLimit=8;
+const nameSegmenter=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter('zh',{granularity:'grapheme'}):null;
+function cleanCatName(value){
+  return typeof value==='string'?value.replace(/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069]/g,'').trim():''
+}
+function nameLength(value){
+  return Array.from(nameSegmenter?nameSegmenter.segment(value):value).length
+}
 function visitPose(t){
   const ramp=(start,length)=>ease((t-start)/length);
   const dig=clamp((t-1.10)/.53,0,4),cover=clamp((t-8.98)/.47,0,4);
@@ -19,6 +27,26 @@ function visitPose(t){
 }
 function sizeText(mm){return (mm/10).toFixed(1)+' 厘米'}
 class WebMatch extends Match{
+  ownsCat(kind){
+    if(!Number.isInteger(kind)||kind<0||kind>=catTypes.length)return false;
+    if(kind===0)return true;
+    if(kind===1)return this.p.owned[3];
+    return !!(this.p.adopted&&this.p.adopted[kind]===true)
+  }
+  get family(){return catTypes.map((_,i)=>i).filter(i=>this.ownsCat(i))}
+  catName(kind){
+    const name=cleanCatName(this.p.catNames&&this.p.catNames[kind]);
+    return name&&name.length<=128&&nameLength(name)<=nameLimit?name:catTypes[kind]
+  }
+  renameCat(kind,value){
+    if(this.relax||!this.ownsCat(kind))return false;
+    const name=cleanCatName(value);
+    if(!name||name!==catTypes[kind]&&(name.length>128||nameLength(name)>nameLimit))return false;
+    const names=this.p.catNames;
+    // An explicit reset also supersedes an older name if storage recovers later.
+    this.p.catNames={...(names&&typeof names==='object'?names:{}),[kind]:name===catTypes[kind]?'':name};
+    this.changed();return true
+  }
   get visitPose(){return visitPose(this.age)}
   bestOf(k){
     const n=this.p.best&&this.p.best[k];
@@ -65,15 +93,19 @@ class WebMatch extends Match{
       if(this.visiting)return '等猫咪离开再换吧';
       return super.equip(i,v,now)
     }
-    if(!v||this.p.owned[3])return catTypes[v]+'已经是家里的一员啦';
+    if(!Number.isInteger(v)||v<0||v>=catTypes.length)return '找不到这只猫';
+    if(this.ownsCat(v))return this.catName(v)+'已经是家里的一员啦';
     if(this.relax)return '请回到日常模式领养';
-    if(!this.canAdopt)return '发现两种铲出物后可以领养三花';
-    this.p.owned[3]=true;this.invitation=false;
+    if(!this.canAdopt)return '发现两种铲出物后可以领养'+catTypes[v];
+    if(v===1)this.p.owned[3]=true;
+    else this.p.adopted=Object.assign({},this.p.adopted,{[v]:true});
+    this.invitation=false;
     this.changed();this.emit('award');
-    return '已领养三花，两只猫都会随机来啦'
+    return '已领养'+this.catName(v)+'，它会随机来上厕所啦'
   }
   startCat(now,id,alreadyHere=false){
-    const p=this.p,kind=p.owned[3]&&this.rand()<.5?1:0;
+    const p=this.p,family=this.family;
+    const kind=family.length===1?0:family[family.length-1-Math.floor(this.rand()*family.length)];
     p.visit={kind,id,began:Math.max(0,now-(alreadyHere?5400:0))};
     p.presented=p.seq;p.lastCat=kind;
     this.phase('cat');this.age=alreadyHere?5.4:0;
@@ -104,7 +136,7 @@ class WebMatch extends Match{
     now=Math.max(now,p.last);
     if(p.visit){
       const v=p.visit;
-      const validVisit=Number.isSafeInteger(v.began)&&v.began<=now&&(v.kind===0||v.kind===1&&p.owned[3])
+      const validVisit=Number.isSafeInteger(v.began)&&v.began<=now&&this.ownsCat(v.kind)
         &&(v.id===0||p.pile.some(a=>a.id===v.id));
       const elapsed=validVisit?(now-v.began)/1000:Infinity;
       if(elapsed<catSeconds){

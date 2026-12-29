@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>猫咪试衣间 · 今天铲到啥</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">
+      <svg width="45" height="45" viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#ed8045" d="M5 24 7 6Q8 2 12 5L22 12H28L37 5Q41 3 41 8L43 25Q46 42 24 43Q2 42 5 24"/>
+        <path fill="#493837" d="M24 12H28L37 5Q41 3 41 8L43 25Q43 31 39 34L23 23Z"/>
+        <path fill="#fff4e0" d="M5 30Q17 30 24 18Q29 28 43 30Q42 43 24 43Q7 42 5 30"/>
+        <circle cx="15" cy="25" r="2.2"/><circle cx="33" cy="25" r="2.2"/>
+        <path fill="#dc775f" d="M21 29Q24 27 27 29L24 32Z"/>
+        <path d="M24 32Q21 36 18 33M24 32Q27 36 30 33" fill="none" stroke="#48302b" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <div><h1>猫咪试衣间</h1><small>今天铲到啥 · 3D 预览</small></div>
+    </div>
+    <div class="actions">
+      <label class="btn"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3zM3 7V5h6l2 2"/></svg>打开模型<input type="file" id="file" accept=".glb"></label>
+      <label class="btn accent"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>添加贴图<input type="file" id="texture" accept="image/png,image/jpeg,image/webp" multiple></label>
+    </div>
+  </header>
+  <section class="workspace">
+    <div class="scene">
+      <div id="stage">
+        <canvas id="view" aria-label="拖动旋转猫咪，滚轮或双指缩放"></canvas>
+        <div id="status"><b id="title">正在载入模型</b><small id="filename"></small></div>
+        <div id="tags" hidden></div>
+        <div id="bad" role="alert"></div>
+        <div class="guide">拖动旋转 · 滚轮或双指缩放</div>
+      </div>
+      <div class="controls">
+        <div class="buttons"><button id="persp">斜前方</button><button id="front">正面</button><button id="side">侧面</button><button id="top">俯视</button></div>
+        <div class="buttons"><button id="marks">定位点</button><button id="wire">线框</button></div>
+      </div>
+    </div>
+    <aside>
+      <div class="skin-title"><h2>毛色贴图</h2><button id="restore" title="恢复当前模型的原始贴图">恢复原图</button></div>
+      <div id="skins" aria-label="选择毛色"></div>
+      <button id="drop">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9" r="1.5"/></svg>
+        <strong>拖入或粘贴新贴图</strong><small>PNG、JPG、WebP · 可多选</small>
+      </button>
+      <small id="skinInfo" aria-live="polite">读取毛色中…</small>
+    </aside>
+  </section>
+  <footer>
+    <div class="line">
+      <button id="play" class="accent">暂停</button>
+      <input id="bar" type="range" aria-label="动作时间" min="0" max="1" step=".001" value="0">
+      <span id="time">0.00 / 0.00 s</span>
+      <select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+    </div>
+    <nav aria-label="动作片段"></nav>
+  </footer>
+  <div class="note"><small id="facts"></small><small>仅在本机预览，刷新后清空导入的贴图</small></div>
+</main>
+<div id="veil">松开放入贴图或 GLB 模型</div>
+<script>__CODE__</script>
+</body></html>

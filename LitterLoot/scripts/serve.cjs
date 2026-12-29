@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
-const types={'/index.html':'text/html','/game.js':'text/javascript','/start.js':'text/javascript','/scene.js':'text/javascript','/game.css':'text/css'};
+const types={'/index.html':'text/html','/game.js':'text/javascript','/start.js':'text/javascript','/scene.js':'text/javascript','/cat-model.js':'text/javascript','/game.css':'text/css'};
 const port=Number(process.env.PORT)||5173;
 http.createServer((req,res)=>{
   const name=req.url==='/'?'/index.html':req.url.split('?')[0];

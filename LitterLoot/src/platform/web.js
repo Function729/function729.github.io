@@ -19,6 +19,12 @@ const host={
     try{localStorage.setItem(motionKey,JSON.stringify(options));return true}catch(e){return false}
   },
   xhs:false,linear:false,ready:()=>Promise.resolve(),
+  canVibrate:()=>typeof navigator.vibrate==='function',
+  vibrate(type,pattern){
+    if(navigator.userActivation&&navigator.userActivation.hasBeenActive===false)return false;
+    return navigator.vibrate(pattern)
+  },
+  stopVibration:()=>navigator.vibrate(0),
   viewport:()=>Promise.resolve(null),
   load:()=>Promise.resolve().then(()=>localStorage.getItem('litterloot-web-v1')),
   save:s=>{localStorage.setItem('litterloot-web-v1',s);return Promise.resolve()},

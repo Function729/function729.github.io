@@ -1,6 +1,8 @@
 # 《今天铲到啥》猫咪模型交接清单
 
-**第一步只做一只猫，先验收刨砂和回头闻。** 这两个动作最容易暴露肩膀、爪子和下巴穿进砂堆的问题。可以先交静态模型和贴图看比例，动画阶段再补骨骼。本文的名称、面数和时间是项目建议，可按已有模型调整。
+[试穿新贴图](../release-assets/Cat-Review-20261228/Cat-Preview.html) · [14 款毛色](../release-assets/skins29.png)
+
+网页 0.2.9 采用 Model/Cat2.glb 的 Skin UV 场景。小橘.png 已嵌入 Cat_Skin_BaseColor。旧静态 Ginger 场景使用不同的 UV，不进网页包。更换毛色参阅[皮肤交付说明](../Model/Skins/README.md)。复用现有骨骼时，优先检查刨砂和回头闻。 这两个动作最容易暴露肩膀、爪子和下巴穿进砂堆的问题。可以先交静态模型和贴图看比例，动画阶段再补骨骼。本文的名称、面数和时间是项目建议，可按已有模型调整。
 
 ## 文件和坐标
 
@@ -45,6 +47,6 @@
 
 ## 接入与验收
 
-当前网页通过 src/scene/cat.js 生成猫，由 src/scene/stage.js 控制来访。自制 GLB 需要再接入 [Three.js GLTFLoader](https://threejs.org/docs/pages/GLTFLoader.html) 和动画播放逻辑。新模型适合在基础玩法加载后读取，保留现有猫作为资源未到达时的替代。仅复制 GLB 到目录不会自动替换猫。
+当前网页使用 src/scene/visitor.js 载入 Cat2，按游戏时钟播放 8 段动作。src/scene/stage.js 控制位移、朝向和相机，src/scene/cat.js 提供未加载时的备用模型。保留默认场景、骨骼、动作名、定位点和共用底色图，替换 GLB 后用 node scripts/build.cjs web 重新构建。
 
 导出后在空场景重新导入。检查朝向、脚底、贴图、绑定和片段名，逐帧查看前爪接触砂面的时刻和闻砂最低点。接入后在小橘和三花、平地与砂堆、盆中央和边缘各看一次，确认脚底不漂移、下巴不穿砂、转身时后腿不越过盆壁。

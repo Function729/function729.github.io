@@ -91,7 +91,6 @@ function cat(alt,look,blink){
   end();
   path(face,null,ink,4);
   for(const s of [-1,1]){
-    oval(s*37,9,10,5,'#fc8476');
     if(blink)path('M'+(s*27-8)+' 0 q8 -8 16 0',null,ink,3.5);
     else{oval(s*26+look,-3,6.6,8.9,'#432c24');oval(s*26+look-2,-6,2.25,2.7,'#fff9e8')}
     at(s*53,11,s,0,1);path('M0 0 l21 -4 M1 5 l17 4',null,ink,2);end()

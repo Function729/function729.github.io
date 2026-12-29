@@ -24,14 +24,22 @@ for target in ['web', 'xhs']:
     folder = dist / target
     content = [folder / x for x in ('index.html', 'game.css', 'game.js')]
     if target == 'web':
-        content.extend([folder / 'start.js', folder / 'scene.js'])
+        content.extend([folder / 'start.js', folder / 'scene.js', folder / 'cat-model.js'])
     out = dist / ('LitterLoot-' + target + '.zip')
     if '--web-only' not in sys.argv or target == 'web':
         pack(out, folder, content)
     files.extend(content + [out])
-for folder in ('src','scripts','tests','docs','release-assets'):
-    files.extend(p for p in (root/folder).rglob('*') if p.is_file() and p.suffix.lower() in (
-        '.html','.js','.css','.md','.py','.cjs','.json','.png','.jpg','.txt'))
+files.append(root / 'Model' / 'Cat2.glb')
+# Keep only the cached WebPs for the current external coats.
+skins = root / 'Model' / 'Skins'
+coats = json.loads((skins / 'cats.json').read_text(encoding='utf-8-sig'))[1:]
+cache = {sha256((skins / name).read_bytes()).hexdigest()[:20] + '.webp'
+         for name in coats if (skins / name).is_file()}
+for folder in ('Model/Skins','src','scripts','tests','docs','release-assets'):
+    files.extend(p for p in (root/folder).rglob('*') if p.is_file()
+        and (p.parent != root / 'src' / 'skins' or p.name in cache)
+        and p.suffix.lower() in (
+        '.html','.js','.css','.md','.py','.cjs','.json','.png','.jpg','.webp','.txt'))
 files.extend(p for p in (root/'README.md',root/'.gitignore') if p.exists())
 (root/'archives').mkdir(exist_ok=True)
 pack(root/'archives'/('LitterLoot-'+version+'-source.zip'), root, files)

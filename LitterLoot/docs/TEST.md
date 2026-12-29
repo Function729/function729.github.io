@@ -1,5 +1,69 @@
 # 今天铲到啥 · 玩法验证记录
 
+## 网页 0.2.9 毛色验证
+
+Windows Chrome 150.0.7871.125 使用 SwiftShader 离线渲染[全部 14 款](../release-assets/skins29.png)。试衣间仅有一个小橘，恢复原图后检查了[正面](../release-assets/ginger29.png)。在 390 × 740 窗口使用带昵称的测试存档，检查了[领养卡](../release-assets/first29.png)、[小橘](../release-assets/visit29-0.png)和[三花](../release-assets/visit29-1.png)来访。28 项 Node 测试通过。未做手机实机验证。
+
+Cat2.glb 默认场景内嵌 PNG、模板和打包后模型中的底图都与小橘.png 逐字节相同。对照旧 GLB，其他 557 个数据块完全相同，保留 29 根骨骼、8 段动作。其余 13 张 PNG 在试衣间与原文件一致，网页使用对应新 WebP 副本。
+
+## 网页 0.2.8 与小工具 0.1.1
+
+Windows Chrome 150.0.7871.125，SwiftShader 软件渲染，390 × 740 窗口。28 项 Node 测试通过。网页 3D 检查震动开关、试震和重开存档。用已有昵称的测试存档逐页打开 7 页领养卡，领养最后一只并改名，再模拟访客读档，核对金色豹纹和昵称。另用预览器逐张渲染[新增的 12 张原纹理](../release-assets/skins28.png)。
+
+网页兼容画面和小工具均通过模拟接口走完一次下铲、筛砂和入桶。网页收到 26 毫秒短震、12 毫秒轻震、入桶双震。小工具依次收到 medium、light 和 heavy，低版本不调用。接口成功不代表马达实际震动。未上传。需在创服平台模拟器及 Android、iOS 真机验证短震、陀螺仪干扰、系统设置与触感强度。
+
+小工具产物目录和 ZIP 审计通过，xhs 静态筛查无发现。网页 shared 为 REVIEW，提示 WebGL、存储、DOM 输入与 Three 资源加载。依据 [小工具平台文档](https://miniapp-sandbox.xiaohongshu.com/minitool/doc) 和 [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate)。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| index.html 或 dist/LitterLoot.html | eedcde3d3cd1aec3d3ccacfcdbefcc3a95e6f42f2d78b7800bc9eb6707b8ca9e |
+| LitterLoot-web.zip | 14d6c4328d09053230bde1007ae5e14a12e341d5f45535a1f78ed24d2f0f71b4 |
+| LitterLoot-xhs.zip | e0a2a4616e3257ff225c8278a602399b57f53a48d9b36fe55bf5f8e78903e145 |
+| Cat-Preview.html | bc0ae6a4008f95b550f0ae01724f2a70a8daad77bc18389dc18b7e5832fc8f89 |
+
+## 网页 0.2.7 改名和倾倒
+
+Windows Chrome 150.0.7871.125，SwiftShader 软件渲染，390 × 740 窗口。单文件入口实际点击「装备 → 领养 → 改名」，保存昵称，刷新后检查显示，再恢复默认。通过[改名](../release-assets/name27.png)与[存档显示](../release-assets/adopt27.png)检查。
+
+在临时检查页固定倾倒时间，查看 12 厘米物品的左右落点。抽查[浅铲单团](../release-assets/pour-single27.png)、[深斗左倾](../release-assets/pour-left27.png)和[深斗右倾](../release-assets/pour-right27.png)。画面中的物品从铲沿上方移出，在桶口范围内错开下落。没有模拟所有可能的接触，也未在手机上验证陀螺仪手感。
+
+规则和体感脚本 25 项通过。shared 静态预检为 REVIEW，无阻断项，提示 WebGL、存储、Three 资源加载及网页表单等 DOM 依赖。小红书包保持原样，未上传。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| index.html 或 dist/LitterLoot.html | f0cd4c8305988d54969a15be7d033af77177066593bd9bf6291b0e621406666b |
+| LitterLoot-web.zip | 5a421fe50d7ea1f7b6fff9edee3edccd1344bf790938c62c45e7f7970fdbd215 |
+| Cat-Preview.html | db38000c5e0858d6633f436d0c00f13d3c02d01fa529b46d990f3cd4e2f5bccd |
+
+## 3D 网页 0.2.6 三花与贴图预览
+
+Windows Chrome 150.0.7871.125 使用 SwiftShader 离线渲染。单文件与分文件网页在 395 × 755 触屏模拟视口中分别检查了[刨砂](../release-assets/calico-dig26.png)和[闻砂](../release-assets/calico-sniff26.png)。两个入口加载的三花 PNG 与交付原图逐字节一致。
+
+[预览器](../release-assets/skin-preview26.png) 的默认三花、切回模型原图、多选、拖入、粘贴、再次载入 GLB 和换肤通过基础检查。在刨砂 0.20 秒暂停后换图，侧面镜头和动作时间保持不变。另见[正面图](../release-assets/calico-front26.png)。
+
+规则与体感脚本 24 项通过。shared 预检结果为 REVIEW，提示 WebGL、存储、DOM 和 Three 资源加载，未发现阻断项。未测 Android 真机与硬件加速，未改动小红书试包，未上传。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| Model/Skins/三花.png | 25f860ea5e9bcfa930d0bf9c3a55b777e0dcb6720659120df82248e6bc408df1 |
+| Cat-Preview.html | 8f76be3b5c7d857e798ca22e4a2ad409858c48cb1d7dada3f52cf9f662923d16 |
+| index.html 或 dist/LitterLoot.html | c3e49eb15039d26cba2e449580d462d31f593dc88b091b66e3c782279f2dcba9 |
+| LitterLoot-web.zip | 38a967aa897a3ce25fb9b02e902bf059564a22a2bbf2db78dee7876a32c33348 |
+
+## 3D 网页 0.2.5 基础检查
+
+2026-12-29，Windows Chrome 150.0.7871.125，离线单文件，395 × 755 触屏视口。6 个来访时间点分别显示 Cat2 的 Dig、Squat、Cover 或 Sniff，检查了[小橘埋砂](../release-assets/cat2-cover.png)、[闻砂](../release-assets/cat2-sniff.png)与[临时三花](../release-assets/cat2-calico.png)。GLB 中有 29 根骨骼和 8 个片段。分文件版、领养缩略图和自定义 PNG 替换未做浏览器实测。
+
+- 重启后在独立目录重建，两个单文件入口与 dist/web 六个文件的 SHA-256 全部匹配。模板和截图 PNG 的 CRC 校验通过。
+- node --test tests/rules.test.cjs tests/web-tilt.test.cjs 共 24 项通过。shared 静态预检为 REVIEW，无阻断项，提示 WebGL、存储、DOM 与 Three 资源加载。未在 Android 真机验证，未上传，未改小红书包。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| Model/Cat2.glb | e720e93a03a4ed55a8461e23998fa35b699cb2fce95b86519a827c3a2af5c2bc |
+| index.html 或 dist/LitterLoot.html | f69420213b62f48d6a82e0d7380d5ae75c57a1f0be2144c11f0f49096fdb78df |
+| LitterLoot-web.zip | 6ee4919a739e100b3f34745ca7b0c7ee39ee3d6f97d0a3fef8fb8bd41796d456 |
+| LitterLoot-xhs.zip | 4932f203cc0fe74a3699883804f9a3f25b2d9cf989725948e1ddfe006b660b67 |
+
 ## 3D 网页 0.2.4 基础检查
 
 2026-12-28，Windows Chrome 150.0.7871.125，Pixel 7 触屏模拟。浏览器虚拟陀螺仪依次输入三个物理轴的 1 弧度每秒，rotationRate 的 alpha、beta、gamma 分别读到 57.3 度每秒。与 [W3C 的旋转速率定义](https://www.w3.org/TR/orientation-event/#devicemotioneventrotationrate) 和 [Chromium 的设备运动实现](https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/modules/device_orientation/device_motion_event_pump.cc) 一致。

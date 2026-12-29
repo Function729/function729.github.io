@@ -1,6 +1,6 @@
 const test=require('node:test'), assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
-const env={setTimeout,clearTimeout};
+const env={setTimeout,clearTimeout,catTypes:require('../scripts/cat-pack.cjs').catTypes};
 vm.runInNewContext(['game','web-match','motion','storage'].map(k=>fs.readFileSync('src/core/'+k+'.js','utf8')).join('\n')+
 '\nObject.assign(this,{Motion,Match,WebMatch,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook})',env);
 const {Motion,Match,WebMatch,valid,waitTime,catchup,spawn,combine,unpack,fresh,preset,min,Notebook}=env;
@@ -181,4 +181,31 @@ test('web sizes persist after a lost clump, relax never sets records',()=>{
  const relax=new WebMatch(copy,rand,null,true);
  lift(relax);sift(relax);tip(relax);
  assert.equal(relax.results[0].record,'不计纪录');assert.equal(JSON.stringify(copy),before)
+});
+test('web nicknames follow the adopted cat across reloads, without renaming its skin',()=>{
+  const p=fresh(N,rand),m=new WebMatch(p,rand);
+  const defaults=require('../Model/Skins/cats.json').map(file=>file.slice(0,-4));
+  assert.equal(m.catName(0),defaults[0]);assert.equal(m.catName(1),defaults[1]);
+  assert.ok(!m.renameCat(1,'还没领养'));
+  p.owned[3]=true;
+  assert.ok(m.renameCat(0,' 芝麻 '));assert.ok(m.renameCat(1,'团子'));
+  const r=new WebMatch(unpack(JSON.stringify(p)),()=>.1);
+  r.summon(N);assert.equal(r.catName(r.visitor.kind),'团子');
+  assert.ok(!r.renameCat(1,'  '));assert.ok(!r.renameCat(1,'123456789'));
+  assert.ok(r.renameCat(1,defaults[1]));assert.equal(r.catName(1),defaults[1]);
+  assert.equal(r.catName(0),'芝麻');
+  assert.ok(!new WebMatch(p,rand,undefined,true).renameCat(0,'临时猫'));
+  assert.equal(m.catName(0),'芝麻');
+});
+test('new adoptions retain existing names and only adopted cats visit',()=>{
+ const p=fresh(N,rand),m=new WebMatch(p,rand),last=env.catTypes.length-1;
+ assert.ok(!m.ownsCat(last));m.equip(3,last,N);assert.ok(!m.ownsCat(last));
+ p.seen[0]=p.seen[1]=true;m.renameCat(0,'桔子');m.equip(3,1,N);m.renameCat(1,'团子');
+ m.equip(3,last,N);assert.ok(m.renameCat(last,'阿豹'));
+ assert.ok(!m.renameCat(2,'未领养'));
+ const copy=unpack(JSON.stringify(p)),r=new WebMatch(copy,()=>.05);
+ assert.deepEqual(Array.from(r.family,i=>r.catName(i)),['桔子','团子','阿豹']);
+ r.summon(N);assert.equal(r.visitor.kind,last);
+ const again=new WebMatch(unpack(JSON.stringify(copy)),rand);again.arrive(N+1000);
+ assert.equal(again.catName(again.visitor.kind),'阿豹');
 });

@@ -86,8 +86,6 @@ function makeCat(T,parent,tools,calico){
     const lid=curve(head,ink,[[-.135,0,0],[0,.057,.03],[.135,0,0]],.024);
     lid.position.copy(eye.position);lid.position.z+=.018;
     lid.rotation.copy(eye.rotation);closed.push(lid);
-    const cheek=orb(head,peach,.76*s,-.20,faceZ(.76,-.2),.176,.075,.037);
-    cheek.rotation.set(.16,.57*s,0);
     orb(head,bib,s*.187,-.28,.991,.29,.208,.139);
     curve(head,ink,[[0,-.26,1.14],[.086*s,-.339,1.136],[.18*s,-.345,1.132],[.25*s,-.292,1.129]],.019);
     for(let i=0;i<2;i++)curve(head,bib,[[.72*s,-.284-i*.084,.83],[1.09*s,-.25-i*.154,.70],[1.48*s,-.18-i*.247,.55]],.017)

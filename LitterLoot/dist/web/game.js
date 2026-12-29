@@ -1,5 +1,7 @@
 (function(){
 'use strict';
+const appVersion="网页 v0.2.9";
+const catTypes=["小橘","三花","橘白","狸花","奶牛","黑白燕尾服","玳瑁","淡三花","蓝白","海豹重点色","金渐层","银渐层","银虎斑","金色豹纹"];
 // Rules have no rendering, storage or platform dependency. Coordinates are fractions of the accessible sand bed.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
@@ -221,6 +223,9 @@ function combine(old,session){
     if(session.gear[i]&&i>0)old.gear[i]=1;
   }
   old.first=old.first&&session.first;
+  if(session.catNames)old.catNames=Object.assign({},old.catNames,session.catNames);
+  if(session.adopted)old.adopted=Object.assign({},old.adopted,session.adopted);
+  if(typeof session.haptics==='boolean')old.haptics=session.haptics;
   if(Array.isArray(session.best)){
     old.best=old.count.map((_,i)=>Math.max(Number(old.best&&old.best[i])||0,session.best[i]||0))
   }
@@ -499,7 +504,15 @@ class WebMotion extends Motion {
 ;
 // A visit reserves a real pile, so reloading, skipping or suspending cannot
 // duplicate it. The legacy owned[3] bit now represents adoption of the calico.
-const catSeconds=13.8,catTypes=['小橘','三花'];
+const catSeconds=13.8;
+const nameLimit=8;
+const nameSegmenter=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter('zh',{granularity:'grapheme'}):null;
+function cleanCatName(value){
+  return typeof value==='string'?value.replace(/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069]/g,'').trim():''
+}
+function nameLength(value){
+  return Array.from(nameSegmenter?nameSegmenter.segment(value):value).length
+}
 function visitPose(t){
   const ramp=(start,length)=>ease((t-start)/length);
   const dig=clamp((t-1.10)/.53,0,4),cover=clamp((t-8.98)/.47,0,4);
@@ -518,6 +531,26 @@ function visitPose(t){
 }
 function sizeText(mm){return (mm/10).toFixed(1)+' 厘米'}
 class WebMatch extends Match{
+  ownsCat(kind){
+    if(!Number.isInteger(kind)||kind<0||kind>=catTypes.length)return false;
+    if(kind===0)return true;
+    if(kind===1)return this.p.owned[3];
+    return !!(this.p.adopted&&this.p.adopted[kind]===true)
+  }
+  get family(){return catTypes.map((_,i)=>i).filter(i=>this.ownsCat(i))}
+  catName(kind){
+    const name=cleanCatName(this.p.catNames&&this.p.catNames[kind]);
+    return name&&name.length<=128&&nameLength(name)<=nameLimit?name:catTypes[kind]
+  }
+  renameCat(kind,value){
+    if(this.relax||!this.ownsCat(kind))return false;
+    const name=cleanCatName(value);
+    if(!name||name!==catTypes[kind]&&(name.length>128||nameLength(name)>nameLimit))return false;
+    const names=this.p.catNames;
+    // An explicit reset also supersedes an older name if storage recovers later.
+    this.p.catNames={...(names&&typeof names==='object'?names:{}),[kind]:name===catTypes[kind]?'':name};
+    this.changed();return true
+  }
   get visitPose(){return visitPose(this.age)}
   bestOf(k){
     const n=this.p.best&&this.p.best[k];
@@ -564,15 +597,19 @@ class WebMatch extends Match{
       if(this.visiting)return '等猫咪离开再换吧';
       return super.equip(i,v,now)
     }
-    if(!v||this.p.owned[3])return catTypes[v]+'已经是家里的一员啦';
+    if(!Number.isInteger(v)||v<0||v>=catTypes.length)return '找不到这只猫';
+    if(this.ownsCat(v))return this.catName(v)+'已经是家里的一员啦';
     if(this.relax)return '请回到日常模式领养';
-    if(!this.canAdopt)return '发现两种铲出物后可以领养三花';
-    this.p.owned[3]=true;this.invitation=false;
+    if(!this.canAdopt)return '发现两种铲出物后可以领养'+catTypes[v];
+    if(v===1)this.p.owned[3]=true;
+    else this.p.adopted=Object.assign({},this.p.adopted,{[v]:true});
+    this.invitation=false;
     this.changed();this.emit('award');
-    return '已领养三花，两只猫都会随机来啦'
+    return '已领养'+this.catName(v)+'，它会随机来上厕所啦'
   }
   startCat(now,id,alreadyHere=false){
-    const p=this.p,kind=p.owned[3]&&this.rand()<.5?1:0;
+    const p=this.p,family=this.family;
+    const kind=family.length===1?0:family[family.length-1-Math.floor(this.rand()*family.length)];
     p.visit={kind,id,began:Math.max(0,now-(alreadyHere?5400:0))};
     p.presented=p.seq;p.lastCat=kind;
     this.phase('cat');this.age=alreadyHere?5.4:0;
@@ -603,7 +640,7 @@ class WebMatch extends Match{
     now=Math.max(now,p.last);
     if(p.visit){
       const v=p.visit;
-      const validVisit=Number.isSafeInteger(v.began)&&v.began<=now&&(v.kind===0||v.kind===1&&p.owned[3])
+      const validVisit=Number.isSafeInteger(v.began)&&v.began<=now&&this.ownsCat(v.kind)
         &&(v.id===0||p.pile.some(a=>a.id===v.id));
       const elapsed=validVisit?(now-v.began)/1000:Infinity;
       if(elapsed<catSeconds){
@@ -686,6 +723,12 @@ const host={
     try{localStorage.setItem(motionKey,JSON.stringify(options));return true}catch(e){return false}
   },
   xhs:false,linear:false,ready:()=>Promise.resolve(),
+  canVibrate:()=>typeof navigator.vibrate==='function',
+  vibrate(type,pattern){
+    if(navigator.userActivation&&navigator.userActivation.hasBeenActive===false)return false;
+    return navigator.vibrate(pattern)
+  },
+  stopVibration:()=>navigator.vibrate(0),
   viewport:()=>Promise.resolve(null),
   load:()=>Promise.resolve().then(()=>localStorage.getItem('litterloot-web-v1')),
   save:s=>{localStorage.setItem('litterloot-web-v1',s);return Promise.resolve()},
@@ -742,6 +785,56 @@ const host={
     };
   }
 };
+;
+// Haptics follow accepted actions only. Never wait for a platform response
+// inside the game loop or feed a motor impulse back to the shake detector.
+function makeFeedback(io,now){
+  let next=0,quietUntil=0,activeUntil=0;
+  function supported(){
+    try{return io.canVibrate()}catch(e){return false}
+  }
+  function stop(){
+    if(activeUntil>now()&&io.stopVibration){
+      try{io.stopVibration()}catch(e){}
+    }
+    activeUntil=quietUntil=next=0
+  }
+  function pulse(name,enabled,visible,onTestError){
+    if(!enabled||!visible||!supported())return;
+    const time=now();
+    if(time<next&&name!=='test')return;
+    let type='medium',pattern=26;
+    switch(name){
+      case 'sand':type='light';pattern=12;break;
+      case 'drop':type='heavy';pattern=40;break;
+      case 'paid':type='heavy';pattern=[24,45,38];break;
+      case 'contact':break;
+      case 'test':pattern=38;break;
+      default:return
+    }
+    next=time+(name==='sand'?185:150);
+    const failed=()=>{if(onTestError)onTestError()};
+    try{
+      const answer=io.vibrate(type,pattern);
+      if(answer===false){failed();return}
+      if(answer&&typeof answer.then==='function')Promise.resolve(answer).catch(failed);
+      activeUntil=time+(name==='paid'?107:45);
+      quietUntil=time+(name==='sand'?60:90)
+    }catch(e){failed()}
+  }
+  return {supported,pulse,stop,ignoreAcceleration:()=>now()<quietUntil}
+}
+const feedback=makeFeedback(host,()=>performance.now());
+function vibrationOn(){return !!normal&&normal.haptics!==false}
+function tryVibration(){
+  if(!feedback.supported())return toast('当前环境不支持震动');
+  feedback.pulse('test',true,!suspended&&!document.hidden,()=>toast('未能触发，请检查设备震动设置'))
+}
+function toggleVibration(){
+  if(!feedback.supported())return toast('当前环境不支持震动');
+  normal.haptics=!vibrationOn();notes.change(normal);
+  if(normal.haptics)tryVibration();else feedback.stop()
+}
 ;
 // Local vector drawing primitives. World units are independent of pixel density.
 const canvas=document.getElementById('game'),screenCtx=canvas.getContext('2d',{alpha:false});
@@ -835,7 +928,6 @@ function cat(alt,look,blink){
   end();
   path(face,null,ink,4);
   for(const s of [-1,1]){
-    oval(s*37,9,10,5,'#fc8476');
     if(blink)path('M'+(s*27-8)+' 0 q8 -8 16 0',null,ink,3.5);
     else{oval(s*26+look,-3,6.6,8.9,'#432c24');oval(s*26+look-2,-6,2.25,2.7,'#fff9e8')}
     at(s*53,11,s,0,1);path('M0 0 l21 -4 M1 5 l17 4',null,ink,2);end()
@@ -1072,6 +1164,8 @@ function showScoop(m){
   x=mix(x,w*23,lift);y=mix(y,-10-71*travel+Math.abs(w)*-5+Math.sin(clock*3)*2,lift);
   angle=mix(angle,-.23+.085*w-.23*travel,lift);
   const flip=mode==='pour'?m.side*release*1.25:mode==='tip'?m.tilt:mode==='back'?m.side*1.25*lift:0;
+  const align=host.xhs?0:ease(Math.abs(flip)/1.25);
+  x-=Math.sign(flip)*38*align;
   k=mix(k,1.31,lift);
   if(swap){x+=ease(Math.min(1.12-swap,swap)*5)*164;y+=ease(Math.min(1.12-swap,swap)*5)*171}
   pose={x,y,a:angle,k};
@@ -1111,7 +1205,8 @@ function showScoop(m){
   if(release>=.45&&!m.released){
     for(let i=0;i<m.hand.length;i++){
       const v=clamp((t-.21-i*.042)/.30,0,1);
-      const xx=m.side*(42+56*v-v*v*53)+i*21-21;
+      const lane=(i-(m.hand.length-1)*.5)*21;
+      const xx=host.xhs?m.side*(42+56*v-v*v*53)+i*21-21:mix(m.side*18+lane,lane*.72,ease(v));
       if(v<1)item(m.hand[i].a.k,xx,y+88*v*v,1.08*(1-v*.7),v*m.side*4)
     }
   }
@@ -1219,7 +1314,7 @@ function overlay(){
     if(!m.relax&&!p.pile.length)caption='盆里很干净，可换砂或玩解压';
     action=motion.arm?'回挑':'下铲';glyph='上';
   }else if(!host.xhs&&m.visiting){
-    caption=catTypes[m.visitor.kind]+m.visitPose.label;
+    caption=m.catName(m.visitor.kind)+m.visitPose.label;
     action='跳过';glyph='跳'
   }else if(mode==='sift'){
     caption=live?'左右轻抖手机，筛掉多余的砂':'左右来回轻划，小心别甩掉';
@@ -1264,6 +1359,7 @@ function overlay(){
 ;
 const gearNames=[sands,['轻巧浅铲','深斗大铲'],['薄荷绿','樱花粉'],['小橘','三花']];
 const perks=[['漏砂快 · 偶遇黄金便便','漏砂慢 · 偶遇爱心尿团'],['容量 1 团 · 快速筛砂','容量 3 团 · 稳定但较慢'],['薄荷色的猫砂盆','樱花色的猫砂盆'],['爱打盹的小橘猫','好奇的三花猫']];
+let adoptionPage=0;
 function sample(i,v,x,y,k){
   if(!host.xhs&&previewModel(['sand','scoop','tray','cat'][i],v,x,y,k*112))return;
   at(x,y,k);
@@ -1319,16 +1415,28 @@ function sheet(){
     row('返回图鉴',445,()=>openPanel('book'))
   }else if(panel==='gear'){
     tabs(['猫砂','砂铲','砂盆',host.xhs?'猫咪':'领养'],tab,i=>{tab=i});
-    for(let i=0;i<2;i++){
-      const cy=y+206+i*143,known=!i||p.owned[tab];
+    const catSlot=tab===3&&!host.xhs;
+    const choices=catSlot?(game.relax?game.family:catTypes.map((_,i)=>i)):[0,1];
+    const pages=Math.ceil(choices.length/2);
+    if(catSlot)adoptionPage=Math.min(adoptionPage,pages-1);
+    const start=catSlot?2*adoptionPage:0;
+    for(let j=0;j<2&&start+j<choices.length;j++){
+      const i=choices[start+j],cy=y+206+j*143,known=catSlot?game.ownsCat(i):!i||p.owned[tab];
       badge(C,cy,303,124,'#fffcf1',16);
       if(known||!game.relax)sample(tab,i,C-92,cy,.91);else txt('?',C-92,cy,38);
-      txt(known||!game.relax?gearNames[tab][i]:'未解锁',C+47,cy-36,18);
-      txt(known||!game.relax?perks[tab][i]:'先在日常中解锁',C+47,cy-9,13,cocoa,600,'center',184);
-      if(tab===3&&!host.xhs){
-        const ready=!game.relax&&game.canAdopt;
-        const label=known?'已领养':ready?'领养三花':game.relax?'日常领养':'发现 2 种后领养';
-        button(label,C+46,cy+29,146,35,()=>toast(game.equip(3,i,nowGame())),known?'dim':ready?'hot':'',14);
+      const name=catSlot?game.catName(i):gearNames[tab][i];
+      txt(known||!game.relax?name:'未解锁',C+47,cy-36,18,ink,750,'center',184);
+      const perk=catSlot?(name!==catTypes[i]?'毛色 · '+catTypes[i]:known?'家里的一员':game.canAdopt?'免费领养':'等待领养'):perks[tab][i];
+      txt(known||!game.relax?perk:'先在日常中解锁',C+47,cy-9,13,cocoa,600,'center',184);
+      if(catSlot){
+        if(known){
+          txt('已领养',C+1,cy+29,14,teal);
+          button('改名',C+81,cy+29,78,36,()=>editCatName(i),game.relax?'dim':'tea',15);
+        }else{
+          const ready=!game.relax&&game.canAdopt;
+          const label=ready?'领养'+catTypes[i]:game.relax?'日常领养':'发现 2 种后领养';
+          button(label,C+46,cy+29,154,35,()=>toast(game.equip(3,i,nowGame())),ready?'hot':'',14);
+        }
         continue
       }
       const using=p.gear[tab]===i;
@@ -1338,12 +1446,19 @@ function sheet(){
         if(msg)toast(msg);else{openPanel('');toast('已换上'+gearNames[tab][i])}
       },using?'dim':known?'tea':'hot',14)
     }
-    if(tab===3&&!host.xhs)line(p.owned[3]?'小橘和三花都会随机来上厕所':'免费领养，猫咪会随机来上厕所',456);
+    if(catSlot){
+      if(pages>1){
+        button('上一页',C-106,y+449,86,38,()=>{adoptionPage=(adoptionPage+pages-1)%pages},'',14);
+        button('下一页',C+106,y+449,86,38,()=>{adoptionPage=(adoptionPage+1)%pages},'tea',14);
+        line((adoptionPage+1)+' / '+pages,441,16,ink);
+        line('已领养 '+game.family.length+' 只',463,12);
+      }else line('已领养的猫咪会随机来上厕所',456)
+    }
     else line(game.relax?'试用装备不影响日常模式':'猫爪币 '+p.coins+' 枚   ·   已清理 '+p.clean+' 团',456)
   }else if(panel==='feed'){
     at(C,y+174,1.36);food();end();
     const left=Math.max(0,Math.ceil((p.next-Math.max(p.last,nowGame()))/min));
-    line(game.visiting?catTypes[game.visitor.kind]+'正在上厕所':game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
+    line(game.visiting?game.catName(game.visitor.kind)+'正在上厕所':game.relax?'解压模式可以一直铲':p.next?'约 '+left+' 分钟后再来':'猫砂盆已满',284,20,ink);
     line('每轮喂食一次，最多提前 3 分钟',337);
     line('两次来访至少间隔 15 分钟',366);
     row(game.relax?'回到解压':p.fed?'这次吃饱了':'喂一小碗',439,()=>{
@@ -1376,7 +1491,7 @@ function sheet(){
       row('退出试验盆',437,leaveTrial)
     }else{line('进入后可在此处快进时间',365);line('随时退出，回到自己的砂盆',400)}
   }else if(panel==='pause'){
-    const kitty=game.visiting?game.visitor.kind:p.lastCat===1||p.lastCat===0?p.lastCat:p.gear[3];
+    const kitty=game.visiting?game.visitor.kind:!host.xhs&&game.ownsCat(p.lastCat)?p.lastCat:p.gear[3];
     if(host.xhs||!previewModel('cat',kitty,C,y+143,133)){at(C,y+143,1);cat(kitty,0,true);end()}
     line('点砂面选位置，向上快划下铲',234,17,ink);
     line('左右轻划筛砂，转到桶口再侧划',267,16,ink);
@@ -1384,13 +1499,16 @@ function sheet(){
     row('继续玩',385,()=>openPanel(''),'hot');
     row('设置',445,()=>openPanel('options'))
   }else{
-    row('体感调校',host.xhs?107:92,()=>openPanel('control'),'tea');
-    row('操作说明',host.xhs?170:149,()=>openPanel('pause'));
-    row(sound?'音效  ·  开':'音效  ·  关',host.xhs?233:206,()=>{sound=!sound;beep(680,.055)});
-    row(trial?'快进时间 / 切换试验盆':'进入试验盆',host.xhs?296:263,()=>openPanel('trial'));
-    if(!host.xhs)row(game.relax?'返回日常':'解压模式',320,toggleRelax,'tea');
+    row('体感调校',host.xhs?98:84,()=>openPanel('control'),'tea');
+    row('操作说明',host.xhs?154:132,()=>openPanel('pause'));
+    row(sound?'音效  ·  开':'音效  ·  关',host.xhs?210:180,()=>{sound=!sound;beep(680,.055)});
+    const canBuzz=feedback.supported(),vy=y+(host.xhs?266:228);
+    button(canBuzz?'震动  ·  '+(vibrationOn()?'开':'关'):'震动  ·  不支持',C-53,vy,178,41,toggleVibration,canBuzz?'':'dim');
+    button('试震',C+94,vy,96,41,tryVibration,canBuzz?'tea':'dim');
+    row(trial?'快进时间 / 切换试验盆':'进入试验盆',host.xhs?322:276,()=>openPanel('trial'));
+    if(!host.xhs)row(game.relax?'返回日常':'解压模式',324,toggleRelax,'tea');
     line(notes.state==='ok'?'本机存档  ·  日常进度自动保存':'存档未连接  ·  当前进度暂存在内存',host.xhs?362:371,14);
-    line('今天铲到啥   '+(host.xhs?'v0.1.0':'网页 v0.2.2'),393,14);
+    line('今天铲到啥   '+appVersion,393,14);
     row('返回游戏',449,()=>openPanel(''),'hot')
   }
 }
@@ -1642,8 +1760,6 @@ function makeCat(T,parent,tools,calico){
     const lid=curve(head,ink,[[-.135,0,0],[0,.057,.03],[.135,0,0]],.024);
     lid.position.copy(eye.position);lid.position.z+=.018;
     lid.rotation.copy(eye.rotation);closed.push(lid);
-    const cheek=orb(head,peach,.76*s,-.20,faceZ(.76,-.2),.176,.075,.037);
-    cheek.rotation.set(.16,.57*s,0);
     orb(head,bib,s*.187,-.28,.991,.29,.208,.139);
     curve(head,ink,[[0,-.26,1.14],[.086*s,-.339,1.136],[.18*s,-.345,1.132],[.25*s,-.292,1.129]],.019);
     for(let i=0;i<2;i++)curve(head,bib,[[.72*s,-.284-i*.084,.83],[1.09*s,-.25-i*.154,.70],[1.48*s,-.18-i*.247,.55]],.017)
@@ -1974,6 +2090,192 @@ function litterField(T,scene,tools,rig){
   return {swatch,bed,aim,pit,humps,fill,mound,fillScoop,step,spray,flying}
 }
 ;
+// Match the saved visit clock, including a reload in the middle of an action.
+// World travel and orientation belong to the stage. The clips are in place.
+const catBeats=[
+  [0,'Enter'],[1.10,'Dig'],[3.25,'TurnToPit'],[4.71,'Squat'],
+  [7.43,'TurnBack'],[8.98,'Cover'],[10.86,'Sniff'],[12.58,'Leave']
+];
+
+// When a custom texture is missing or fails to decode,
+// place calico patches in bind space so they stay attached to the moving skin.
+function calicoCoat(material,part){
+  const mat=material.clone();
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.coatPart={value:part};
+    shader.vertexShader='varying vec3 furPoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nfurPoint=position;');
+    shader.fragmentShader='uniform float coatPart; varying vec3 furPoint;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`#include <map_fragment>
+      vec3 p=furPoint;
+      vec3 c=diffuseColor.rgb;
+      float gold=smoothstep(0.025,0.15,c.r-c.b)*smoothstep(0.008,0.078,c.g-c.b);
+      vec3 cream=vec3(1.0,0.91,0.79)*(0.84+0.16*c.r);
+      vec3 cocoa=vec3(0.085,0.044,0.037)*(0.62+0.42*c.r);
+      vec3 fur=cream;
+      if(coatPart<0.5){
+        float spot=length((p.xz-vec2(-0.045,0.008))*vec2(1.0,1.12));
+        float saddle=length((p.xz-vec2(0.055,-0.115))*vec2(1.0,1.2));
+        fur=mix(fur,c,1.0-smoothstep(0.075,0.082,saddle));
+        fur=mix(fur,cocoa,1.0-smoothstep(0.079,0.087,spot));
+        if(p.z < -0.13 && p.x < -0.04)fur=c;
+      }else if(coatPart<1.5){
+        float blaze=abs(p.x+0.013)-0.019+0.34*(p.y-0.255);
+        fur=mix(cream,p.x>0.0?cocoa:c,smoothstep(-0.005,0.003,blaze));
+      }else{
+        fur=mix(cocoa,c,smoothstep(-0.373,-0.358,p.z));
+      }
+      diffuseColor.rgb=mix(c,fur,gold);`);
+  };
+  return mat
+}
+async function importVisitor(T,pack){
+  const raw=atob(pack.data),bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  const gltf=await new pack.io.GLTFLoader().parseAsync(bytes.buffer,'');
+  const clips=new Map(gltf.animations.map(a=>[a.name,a]));
+  // One live rig and one for the menu. Keep the active coat and the last
+  // few viewed ones, instead of allocating 14 skeletons and 14 GPU textures.
+  const cache=new Map(),pending=new Set(),loader=new T.TextureLoader();
+  function texture(kind){
+    const src=pack.skins[catTypes[kind]];
+    if(!src)return null;
+    if(cache.has(kind)){
+      const map=cache.get(kind);cache.delete(kind);cache.set(kind,map);return map
+    }
+    if(!pending.has(kind)){
+      pending.add(kind);
+      loader.loadAsync(src).then(map=>{
+        map.flipY=false;map.colorSpace=T.SRGBColorSpace;
+        return map
+      }).catch(err=>{console.warn('Cat skin',catTypes[kind],err);return null}).then(map=>{
+        pending.delete(kind);cache.set(kind,map);
+        for(const [id,old] of cache){
+          if(cache.size<=4)break;
+          if(id===live.kind)continue;
+          cache.delete(id);if(old)old.dispose()
+        }
+      })
+    }
+    return undefined
+  }
+  function create(){
+    const root=new T.Group(),model=pack.io.clone(gltf.scene);
+    root.add(model);
+    const markers={},materials=new Map(),parts=[];
+    model.traverse(n=>{
+      if(n.isMesh){
+        if(!n.material.map)throw Error('Cat2 texture unavailable');
+        const base=n.material,name=n.userData.name||n.name;
+        const part=name.startsWith('Body')?0:/^(Head|Ear)/.test(name)?1:name.startsWith('Tail')?2:-1;
+        if(!materials.has(base))materials.set(base,base.clone());
+        parts.push({n,base,part,custom:materials.get(base)});
+        n.frustumCulled=false
+      }else if(n.userData.name)markers[n.userData.name.replace(/\.\d+$/,'')]=n;
+    });
+    function wear(kind){
+      const map=texture(kind);
+      if(map===undefined)return false;
+      if(this.kind===kind&&this.map===map)return true;
+      this.kind=kind;this.map=map;
+      for(const item of parts){
+        const {n,base,part,custom}=item;
+        if(map){custom.map=map;n.material=custom}
+        else if(kind===1&&part>=0){
+          if(!item.fallback)item.fallback=calicoCoat(base,part);
+          n.material=item.fallback
+        }else n.material=base
+      }
+      return true
+    }
+    const mixer=new T.AnimationMixer(model);
+    let action,beat=-1;
+    function sample(t){
+      let i=catBeats.length-1;
+      while(i>0&&t<catBeats[i][0])i--;
+      const [start,name]=catBeats[i],end=i+1<catBeats.length?catBeats[i+1][0]:catSeconds;
+      if(beat!==i){
+        if(action)action.stop();
+        action=mixer.clipAction(clips.get(name)).reset().setLoop(T.LoopOnce,1);
+        action.clampWhenFinished=true;action.play();beat=i
+      }
+      action.time=clamp((t-start)/(end-start),0,1)*action.getClip().duration;
+      mixer.update(0);
+      root.updateMatrixWorld(true);
+      return name
+    }
+    return {root,sample,markers,wear}
+  }
+  const live=create(),portrait=create();
+  portrait.sample(1.10);
+  return {live,preview(i){return portrait.wear(i)?portrait.root:null}}
+}
+;
+// Distances are in scoop space until the item leaves the rail. Measure the
+// real geometry once, including the curl on top and the lumps on the sides.
+function pourGuide(T,models){
+  const point=new T.Vector3();
+  const bounds=models.map(root=>{
+    const center=new T.Box3().setFromObject(root,true).getCenter(new T.Vector3());
+    let radius=0,width=0;
+    root.traverse(child=>{
+      if(!child.isMesh)return;
+      const attr=child.geometry.attributes.position;
+      for(let i=0;i<attr.count;i++){
+        point.fromBufferAttribute(attr,i).applyMatrix4(child.matrixWorld).sub(center);
+        radius=Math.max(radius,point.length());
+        width=Math.max(width,Math.hypot(point.x,point.z))
+      }
+    });
+    return {center,radius,width}
+  });
+  const sizeOf=(m,slot)=>(m.startN===1?1.51:1.02)*mix(.84,1.12,((slot.a.mm||70)-20)/100);
+  function clearance(m){
+    // Once rolled 90 degrees, local +Y points across the opening. Offset the
+    // grip by this much so the entire load clears the rail over the bucket axis.
+    let radius=0;
+    for(const slot of m.hand)radius=Math.max(radius,sizeOf(m,slot)*bounds[slot.a.k].radius);
+    return (m.p.gear[1]? .93:.63)+.12+radius
+  }
+  function release(m,slot,grip,obj,free,clear){
+    const i=slot.slot,side=m.side,t=m.age;
+    const shape=bounds[slot.a.k],size=obj.scale.x;
+    // A hard shake can remove the last slot. Centre the remaining items
+    // and fan them apart once they are clear of the tray.
+    const count=m.hand.length;
+    const rank=count===1?0:i===2?2:side>0?1-i:i;
+    const maxRadius=clear-(m.p.gear[1]? .93:.63)-.12;
+    const spacing=Math.min(1.48,2*maxRadius+.025);
+    const lane=(rank-(count-1)*.5)*spacing;
+    const delay=rank*.033,exit=.335+delay;
+    const slide=ease((t-.018-delay)/.20),lift=ease((t-.085-delay)/.15);
+    const roll=ease((t-.235-delay)/.10);
+    const stop=1.23-size*shape.width;
+    // Move the centre, not the mesh origin at its base. Do not cross the side
+    // wall until the lowest point is above the lip, even on the deep scoop.
+    const pivot=point.copy(shape.center).multiplyScalar(size).applyQuaternion(obj.quaternion);
+    const center=obj.position.add(pivot);
+    center.x=mix(mix(center.x,side*stop,slide),side*1.48,roll);
+    center.y=mix(center.y,clear,lift);
+    center.z=mix(center.z,clamp(lane,-.55,.55),slide);
+    center.z=mix(center.z,lane,.60*ease((lift-.65)/.35)+.40*roll);
+    if(t<exit){center.sub(pivot);return}
+
+    // Exact release pose is fixed after .335 s. Sampling by age also works
+    // when a slow frame skips past the instant of release.
+    obj.visible=false;free.visible=true;
+    const f=clamp((t-exit)/(.60-exit),0,1),scale=grip.scale.x*size;
+    free.position.copy(center).applyMatrix4(grip.matrixWorld);
+    const floor=-.85+shape.radius*scale;
+    free.position.y=mix(free.position.y,floor,.37*f+.63*f*f);
+    free.quaternion.copy(grip.quaternion).multiply(obj.quaternion);
+    free.rotateX(.84*f);free.rotateZ(-side*1.85*f);
+    free.scale.setScalar(scale);
+    free.position.sub(point.copy(shape.center).multiplyScalar(scale).applyQuaternion(free.quaternion))
+  }
+  return {sizeOf,clearance,release}
+}
+;
 // Render the playfield in 3D, then composite the UI at the native text resolution.
 let studio=null,stageError='';
 function makeStudio(){
@@ -1991,14 +2293,18 @@ function makeStudio(){
   const grip=group(scene),toolshed=[scoop(grip,false),scoop(grip,true)];
   const sand=litterField(T,scene,tools,grip),ring=marker(scene);
   const cats=[];
-  const kitty=i=>cats[i]||(cats[i]=makeCat(T,scene,tools,i));
+  function kitty(i){
+    const k=i===0?0:1;
+    return cats[k]||(cats[k]=makeCat(T,scene,tools,k))
+  }
   const objects=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(grip,k)));
   const falling=Array.from({length:3},()=>[0,1,2,3].map(k=>treasure(scene,k)));
   const xOf=a=>(a.x-.5)*7.66,zOf=a=>(a.y-.5)*7.174;
   const ray=new T.Raycaster(),plane=new T.Plane(v(0,1,0),0);
   let scale=40,offset=14,lastSize='',lastTime=0,lastKey='',active,quality=1,slow=0;
   let spill=[],lastPose,armAmount=0,digFrom=0,following=false;
-  const flights=[];
+  const pourGuide3D=pourGuide(T,objects[0]);
+  let startRoll=0;
   const pressure=()=>game.mode==='aim'&&motion.dipStart?clamp(motion.digAngle*180/(pi*motion.dip),0,1):0;
   const toPoint=q=>{
     ray.setFromCamera(new T.Vector2(q.x*2/W-1,1-q.y*2/H),camera);
@@ -2036,7 +2342,7 @@ function makeStudio(){
     camera.updateMatrixWorld();
   }
   function dispatch(name,data){
-    if(name==='pour')flights.length=0;
+    if(name==='pour')startRoll=game.tilt;
     if(name==='scoop')digFrom=armAmount;
     if(name==='sand')sand.spray(Math.round(14+data.off*203),data.dir,data.crystal);
     if(name==='drop'){
@@ -2083,13 +2389,27 @@ function makeStudio(){
       ring.scale.setScalar((m.p.gear[1]?1.21:1.015)*(1+.023*Math.sin(clock*4)));
     }
   }
-  let lastRake=-1;
+  let lastRake=-1,imported=null;
+  async function installVisitor(){
+    try{
+      imported=await importVisitor(T,window.LitterCat);
+      imported.live.root.visible=false;scene.add(imported.live.root);
+      for(const key of icons.keys())if(key.startsWith('cat-'))icons.delete(key);
+      canvas.dataset.catModel='Cat2';lastKey=''
+    }catch(err){console.warn('Cat2 unavailable',err)}
+  }
   function showVisitor(m){
     grip.visible=!m.visiting;
     for(const c of cats)if(c)c.root.visible=false;
+    if(imported)imported.live.root.visible=false;
     sand.pit.set(0,0,0);env.bed.position.y=-.27;
-    if(!m.visiting){lastRake=-1;return}
-    const visit=m.visitor,cat=kitty(visit.kind),obj=cat.root;
+    if(!m.visiting){
+      lastRake=-1;
+      if(canvas.dataset.catClip){delete canvas.dataset.catClip;delete canvas.dataset.catSkin}
+      return
+    }
+    const visit=m.visitor,rig=imported&&imported.live.wear(visit.kind)?imported.live:null;
+    const cat=rig||kitty(visit.kind),obj=cat.root;
     const pile=visitTarget(m);
     const px=xOf(pile),pz=zOf(pile),t=m.age;
     const side=px>0?-1:1;
@@ -2104,7 +2424,10 @@ function makeStudio(){
     const profile=1.12+.47*ease((-pz-1.05)/1.65);
     const facing=mix(start+orbit,-side*profile,h.look);
     const dx=Math.sin(facing),dz=Math.cos(facing);
-    const reach=2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
+    // Cat2 front paw, toilet and lowered nose markers sit about 0.13,
+    // -0.18 and 0.225 metres from the rig centre along local Z.
+    const reach=rig?1.26+.33*h.pivot+.30*h.stride+.94*h.look:
+      2.22-1.22*h.pivot+.28*h.stride+.22*h.sniff;
     const arc=.57*side*h.stride;
     const x=px-dx*reach+dz*arc,z=pz-dz*reach-dx*arc;
     const departure=-side*1.65*ease((t-12.23)/.78);
@@ -2113,11 +2436,17 @@ function makeStudio(){
     obj.rotation.y=angle;
     obj.position.set(x-8*dx*approach+Math.sin(angle)*8.6*leave,
       .028+1.58*leap,z-8*dz*approach+Math.cos(angle)*8.6*leave);
-    obj.scale.setScalar(.84*(1-ease((approach+leave-.82)/.18)));
+    const size=1-ease((approach+leave-.82)/.18);
+    obj.visible=size>.001;
+    obj.scale.setScalar((rig?9:.84)*Math.max(.001,size));
     const working=ease((t-.88)/.32)*(1-ease((t-3.01)/.32))+ease((t-8.69)/.32)*(1-ease((t-10.66)/.32));
     const glance=Math.sin(pi*ease((t-10.62)/.78));
     const walk=Math.max(leap,h.stride,Math.sin(pi*h.look)*.73);
-    cat.pose(t,side,walk,h.down,h.scratch,h.paw,h.sniff,working,glance);
+    if(rig){
+      const clip=rig.sample(t);
+      if(canvas.dataset.catSkin!==catTypes[visit.kind])canvas.dataset.catSkin=catTypes[visit.kind];
+      if(canvas.dataset.catClip!==clip)canvas.dataset.catClip=clip
+    }else cat.pose(t,side,walk,h.down,h.scratch,h.paw,h.sniff,working,glance);
     sand.aim.set(obj.position.x,-1,obj.position.z);
     sand.pit.set(px,h.pit,pz);env.bed.position.y-=.43*h.pit;
     if(visit.id&&t>6.72&&h.cover<3.75){
@@ -2131,6 +2460,8 @@ function makeStudio(){
       lastRake=Math.floor(action);
       const sign=h.cover>0?1:-1,sideStep=(h.paw?1:-1)*.3;
       const origin=v(px+dz*sideStep-dx*(sign>0? .73:.08),.15,pz-dx*sideStep-dz*(sign>0? .73:.08));
+      const paw=rig&&rig.markers[h.paw?'PawTip.R':'PawTip.L'];
+      if(paw){paw.getWorldPosition(origin);origin.y=.15}
       sand.spray(25,0,m.p.gear[0],origin,v(dx*sign*3.05,0,dz*sign*3.05))
     }
   }
@@ -2147,9 +2478,10 @@ function makeStudio(){
     const bite=dig?ease((progress-.32)/.29):0;
     const pitch=.026-1.075*press*(1-bite);
     const up=aiming?0:dig?ease((progress-.48)/.52):back?1-ease(t/.55):1;
-    const turn=m.turn,shake=m.wobble;
-    const spin=pour?ease(t/.43):0;
-    const tipAngle=tip?m.tilt:pour?mix(m.tilt,1.58*m.side,spin):back?m.side*1.58*up:0;
+    const turn=m.turn,shake=tip||pour||back?0:m.wobble;
+    const tipAngle=tip?m.tilt:pour?mix(startRoll,pi*.5*m.side,ease(t/.33)):back?m.side*pi*.5*up:0;
+    const lean=ease(Math.abs(tipAngle)/(pi*.5));
+    const clear=lean?pourGuide3D.clearance(m):0;
     const shakeX=shake*.59;
     let targetX=overX,targetZ=overZ;
     if(!lastPose){lastPose={x:targetX,z:targetZ}}
@@ -2169,11 +2501,17 @@ function makeStudio(){
     let z=mix(mix(targetZ,b+.88*tiltReach-.17*bite,press),.09+.11*turn,up);
     let y=mix(height-1.16*Math.sin(pitch)*press+.23*Math.sin(pi*up),3.39+.34*turn+.08*Math.abs(shake),up);
     if(swap){const k=ease(Math.min(1.12-swap,swap)*6);x+=5*k;z+=2*k}
-    const yaw=mix(.487*direction,.14+.37*turn,up)+shake*.065;
-    grip.position.set(x+turn*offset,y,z);
-    grip.rotation.set(mix(pitch,.082,up),yaw,-tipAngle+shake*.135,'YXZ');
-    // Raising a near-field object increases its apparent size in perspective.
+    // Centre the handle during the pan, then swing it out of the landing lane.
+    const yaw=mix(.487*direction,.14*(1-turn),up)+shake*.065-
+      Math.sign(tipAngle)*(m.hand.length>1? .38:.24)*lean;
     grip.scale.setScalar(1+up*.20+.095*wide);
+    // Move opposite the downhill side, in the blade's own yaw plane. At
+    // full tilt the release lane runs through the centre of the opening.
+    const shift=Math.sign(tipAngle)*lean*clear*grip.scale.x;
+    x+=.14*lean-shift*Math.cos(yaw);
+    z+=-.20*lean+shift*Math.sin(yaw);
+    grip.position.set(x+turn*offset,y+.18*lean,z);
+    grip.rotation.set(mix(pitch,.082,up)*(1-lean),yaw,-tipAngle+shake*.135,'YXZ');
     grip.updateMatrixWorld(true);sand.aim.copy(grip.position);
     const carried=!aiming&&!back&&!m.released&&(!dig||progress>.43);
     const heap=carried?m.dust*(dig?ease((progress-.43)/.245):1):0;
@@ -2184,33 +2522,14 @@ function makeStudio(){
       const idx=slot.slot;
       const px=m.startN>1?[-.57,.57,0][idx]:0,pz=m.startN>2?(idx===2? .46:-.45):0;
       const reveal=ease((slot.threshold+.38-m.dust)/.38);
-      const slide=ease((t-.045-idx*.018)/.235);
-      const size=(m.startN===1?1.51:1.02)*reveal*mix(.84,1.12,((slot.a.mm||70)-20)/100);
+      const size=pourGuide3D.sizeOf(m,slot)*reveal;
       if(size<.01)continue;
       const obj=objects[idx][slot.a.k];
-      // Roll over the downhill rail, then keep that world transform on release.
-      const release=t-.28-idx*.018;
-      const across=pour?mix(px,m.side*1.19,slide):px+m.roll*shake*.39;
-      const lift=pour?ease((slide-.36)/.64)*(wide? .96:.66):0;
-      obj.position.set(across,.053+lift-(1-reveal)*.26,pz);
+      obj.visible=true;
+      obj.position.set(px+m.roll*shake*.39,.053-(1-reveal)*.26,pz);
       obj.scale.setScalar(size);
-      obj.rotation.set(0,-yaw,-shake*.15-(pour?m.side*slide*.67:0));
-      if(!pour||release<0)obj.visible=true;
-      else{
-        if(!flights[idx]){
-          flights[idx]={origin:obj.getWorldPosition(v()),rot:obj.getWorldQuaternion(new T.Quaternion()),time:t}
-        }
-        const fly=flights[idx],free=falling[idx][slot.a.k];
-        const f=clamp((t-fly.time)/Math.max(.12,.60-fly.time),0,1);
-        free.visible=true;
-        free.position.copy(fly.origin);
-        free.position.x+=m.side*.96*f;
-        free.position.y-=.79*f+Math.max(0,fly.origin.y+.06)*f*f;
-        free.position.z+=.46*f;
-        free.quaternion.copy(fly.rot);
-        free.rotateX(1.4*f);free.rotateZ(-m.side*2.5*f);
-        free.scale.setScalar(grip.scale.x*size)
-      }
+      obj.rotation.set(0,-yaw,-shake*.15);
+      if(pour)pourGuide3D.release(m,slot,grip,obj,falling[idx][slot.a.k],clear)
     }
     spill.slice(0,3).forEach((s,i)=>{
       const obj=falling[i][s.a.k],v=clamp(s.t/.44,0,1);
@@ -2240,12 +2559,15 @@ function makeStudio(){
   surface.addEventListener('webglcontextrestored',()=>{stageError='';lastKey='';canvas.dataset.renderer='3d'});
   const resting=()=>!following&&armAmount<.01&&!pressure()&&!spill.length&&!sand.flying.length;
   const icons=new Map();
+  canvas.dataset.catModel='fallback';
+  if(window.LitterCat)installVisitor();
+  else document.addEventListener('littercatready',installVisitor,{once:true});
   // Render each preview once in a corner of the same offscreen surface.
   // The full playfield has already been composited under the menu.
   function thumb(kind,idx){
     const key=kind+'-'+idx;
     if(icons.has(key))return icons.get(key);
-    const n=Math.min(384,surface.width,surface.height);
+    const n=Math.min(kind==='cat'?224:384,surface.width,surface.height);
     const preview=new T.Scene();
     for(const obj of scene.children)if(obj.isLight)preview.add(obj.clone());
     const root=group(preview);
@@ -2255,9 +2577,15 @@ function makeStudio(){
       model.rotation.set(0,0,0);model.scale.setScalar(1);
       if(idx===3)angle=1.12
     }else if(kind==='cat'){
-      kitty(idx).pose(0,1,0,0,0);
-      model=kitty(idx).root.clone();model.position.set(0,0,0);
-      model.rotation.set(0,0,0);model.scale.setScalar(1);angle=.50;yaw=.81;
+      if(imported){
+        model=imported.preview(idx);
+        if(!model)return null;
+        angle=.24;yaw=.43;
+      }else{
+        kitty(idx).pose(0,1,0,0,0);
+        model=kitty(idx).root.clone();model.position.set(0,0,0);
+        model.rotation.set(0,0,0);model.scale.setScalar(1);angle=.50;yaw=.81;
+      }
     }else if(kind==='scoop'){
       model=toolshed[idx].clone();angle=1.11;yaw=.65
     }else if(kind==='tray'){
@@ -2268,6 +2596,7 @@ function makeStudio(){
     }else model=sand.swatch(idx);
     model.visible=true;root.add(model);
     root.rotation.set(angle,yaw,0);
+    root.updateMatrixWorld(true);
     const bounds=new T.Box3().setFromObject(root,true);
     const centre=bounds.getCenter(v()),extent=bounds.getSize(v());
     const s=Math.max(extent.x,extent.y)*.53;
@@ -2315,6 +2644,7 @@ function previewModel(kind,idx,x,y,size){
   if(!hasStudio())return false;
   let img;
   try{img=studio.thumb(kind,idx)}catch(_){return false}
+  if(!img){txt('…',x,y,22,cocoa);return true}
   g.save();g.shadowColor='#77391450';g.shadowBlur=6*U*density;g.shadowOffsetY=5*U*density;
   g.drawImage(img,x-size/2,y-size/2,size,size);g.restore();
   return true
@@ -2388,7 +2718,7 @@ function honeyHUD(){
     action=motion.arm?'回挑':'下铲';glyph='上'
   }else if(m.visiting){
     const v=m.visitor,sec=Math.ceil(catSeconds-m.age);
-    caption=catTypes[v.kind]+m.visitPose.label+' · '+sec+' 秒';
+    caption=m.catName(v.kind)+m.visitPose.label+' · '+sec+' 秒';
     action='跳过';glyph='跳';
     if(!v.id){creamPlate(C,sub,176,31,16,ivory,2);txt('砂盆已满 · 仅演示',C,sub,14,hudInk)}
   }else if(mode==='sift'){
@@ -2559,8 +2889,8 @@ async function prepareWeb(){
   canvas.dataset.renderer='2d';
   // Briefly allow a fast connection to go straight to 3D. On a slow one the
   // fallback is already playable while the remaining bytes are still in flight.
-  if(!lite&&document.readyState==='loading'){
-    try{await timed(()=>new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true})),1100)}catch(_){}
+  if(!lite&&!window.THREE&&document.readyState==='loading'){
+    try{await timed(()=>new Promise(done=>document.addEventListener('litter3dready',done,{once:true})),1100)}catch(_){}
   }
   enableAssets()
 }
@@ -2574,6 +2904,49 @@ function upgradeWhenIdle(){
   if(hudReady&&(studioAttempted||lite))return;
   if(panel||stroke||swap||game.mode!=='aim'||motion.arm)return;
   enableAssets()
+}
+;
+// The equipment panel stays open and continues to pause game input while typing.
+const catEditor=document.getElementById('catEditor');
+const nickname=document.getElementById('nickname');
+let namingKind=0;
+function checkName(){
+  const value=cleanCatName(nickname.value),length=nameLength(value);
+  const invalid=!length||length>nameLimit&&value!==catTypes[namingKind];
+  const count=document.getElementById('nameCount');
+  count.textContent=length+' / '+nameLimit;
+  count.style.color=invalid?'#c03925':'#866146';
+  catEditor.querySelector('button[type=submit]').disabled=invalid;
+  return !invalid
+}
+function editCatName(i){
+  if(game.relax)return toast('回到日常砂盆就能改名啦');
+  namingKind=i;
+  resetInput();
+  nickname.value=game.catName(i);
+  document.getElementById('originalName').textContent='恢复默认名「'+catTypes[i]+'」';
+  document.getElementById('nameNote').textContent=trial?'试验盆里的改名不会保存':notes.state!=='ok'?'临时存档，名字可能无法保留':'';
+  catEditor.hidden=false;
+  checkName();nickname.focus();nickname.select()
+}
+function closeName(){
+  nickname.blur();catEditor.hidden=true;resetInput();repaint()
+}
+nickname.addEventListener('input',checkName);
+document.getElementById('originalName').onclick=()=>{
+  nickname.value=catTypes[namingKind];checkName()
+};
+document.getElementById('cancelName').onclick=closeName;
+catEditor.addEventListener('click',e=>{if(e.target===catEditor)closeName()});
+catEditor.addEventListener('keydown',e=>{
+  e.stopPropagation();
+  if(e.isComposing)return;
+  if(e.key==='Escape'){e.preventDefault();closeName()}
+});
+catEditor.querySelector('form').onsubmit=e=>{
+  e.preventDefault();
+  if(!checkName()||!game.renameCat(namingKind,nickname.value))return;
+  closeName();toast('以后就叫'+game.catName(namingKind)+'啦')
 }
 ;
 let game,motion,normal,trial=null,offset=0,stroke=null,live=false,waiting=false,stop=null,
@@ -2599,6 +2972,9 @@ function beep(hz,duration){
   }catch(e){}
 }
 function event(name,data){
+  if(name==='contact'||name==='sand'||name==='drop'||name==='paid'){
+    feedback.pulse(name,vibrationOn(),!suspended&&!document.hidden)
+  }
   if(!host.xhs&&hasStudio())studio.dispatch(name,data);
   if(name==='phase'){
     stroke=null;
@@ -2609,7 +2985,7 @@ function event(name,data){
   if(name==='save'&&!trial&&game.p===normal)notes.change(normal);
   if(name==='hint')toast(data);
   if(name==='visit')toast('猫咪来过啦，新增 '+data+' 团');
-  if(name==='catLeft')toast(catTypes[data.kind]+(data.id?'上完啦，试试这一团':'走啦，砂盆已经满了'));
+  if(name==='catLeft')toast(game.catName(data.kind)+(data.id?'上完啦，试试这一团':'走啦，砂盆已经满了'));
   if(name==='fed')toast(data?'吃饱啦，提前约 '+Math.ceil(data/min)+' 分钟':'吃饱啦，已经快来了');
   if(name==='scoop'){until=0;beep(255,.16)}
   if(name==='sand'){
@@ -2619,11 +2995,11 @@ function event(name,data){
   if(name==='found'){
     gleam=1.5;
     const prefix=until>clock&&notice.indexOf('新发现')===0?notice+'、':'新发现  ·  ';
-    toast(prefix+data.join('、')+(game.invitation?' · 可领养三花':''),2.45);game.invitation=false;beep(1030,.23)}
+    toast(prefix+data.join('、')+(game.invitation?' · 可领养新猫咪':''),2.45);game.invitation=false;beep(1030,.23)}
   if(name==='pour')beep(312,.21);
   if(name==='paid'){
     if(!host.xhs&&game.results&&game.results.length){
-      game.receipt={...data,opened:clock};
+      game.receipt=Object.assign({},data,{opened:clock});
       panel='win';until=0;stroke=null;motion.clear();hits=[];beep(925,.21);
       return
     }
@@ -2652,7 +3028,12 @@ function play(p,relax,opening=false){
   openPanel('',opening)
 }
 function startTrial(kind){
-  offset=0;trial=preset(Date.now(),kind);play(trial,false);toast('试验盆 · 不保存进度')
+  offset=0;trial=preset(Date.now(),kind);
+  if(!host.xhs&&kind==='empty'){
+    trial.adopted={};
+    for(let i=2;i<catTypes.length;i++)trial.adopted[i]=true
+  }
+  play(trial,false);toast('试验盆 · 不保存进度')
 }
 function leaveTrial(){trial=null;offset=0;play(normal,false);toast('已回到日常砂盆')}
 function advance(minutes){
@@ -2689,7 +3070,12 @@ async function toggleMotion(){
         const t=motion.stats;
         motion.stats={rate:Math.round(1000/Math.max(1,lastData-(t.stamp||lastData-60))),stamp:lastData,
           linear:frame.ax!=null,x:frame.x,y:frame.y};
-      }else if(!panel&&!stroke&&!swap)motion.frame(frame,lastData)
+      }else if(!panel&&!stroke&&!swap){
+        if(game.mode==='sift'&&frame.ax!=null&&feedback.ignoreAcceleration()){
+          frame.ax=frame.ay=frame.az=0
+        }
+        motion.frame(frame,lastData)
+      }
     });
     if(id!==token){disconnect(off);return}
     stop=off;lastData=performance.now()
@@ -2725,7 +3111,7 @@ function repaint(){
 }
 function pause(){
   if(suspended||!game)return;
-  suspended=true;wasLive=live||waiting;silence();notes.flush()
+  suspended=true;feedback.stop();wasLive=live||waiting;silence();notes.flush()
 }
 function resume(){
   if(!suspended||!game||document.hidden)return;
@@ -2873,7 +3259,7 @@ function listen(){
     window.addEventListener('mousemove',e=>slide(e,-1));window.addEventListener('mouseup',e=>up(e,-1))
   }
   window.addEventListener('keydown',e=>{
-    if(e.repeat||suspended)return;
+    if(e.repeat||suspended||!host.xhs&&!catEditor.hidden)return;
     unlockAudio();
     if(!host.xhs&&panel==='win'){
       if(['Escape','p','Enter',' '].includes(e.key)){e.preventDefault();closeWin();repaint()}

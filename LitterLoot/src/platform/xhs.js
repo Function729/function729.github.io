@@ -12,6 +12,8 @@ const host={
   has:function(version,methods){
     return !!(this.ver>=version&&this.api&&methods.every(k=>typeof this.api[k]==='function'));
   },
+  canVibrate:function(){return this.has(9500,['vibrateShort'])},
+  vibrate:function(type){return this.api.vibrateShort({type})},
   viewport:async function(){
     if(!this.has(9490,['getWindowInfo']))return null;
     const a=await this.api.getWindowInfo(),rect=a.safeArea||{},btn=a.menuButtons||{};
